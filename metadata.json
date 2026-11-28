@@ -1,0 +1,6 @@
+{
+  "name": "Stonegate",
+  "description": "A 3D mobile arcade game where you rotate a carved four-hole relic stone 90 degrees by tapping left or right to align incoming geometric shapes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
