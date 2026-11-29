@@ -209,3 +209,165 @@ export function createAttackingShapeGroup(
 
   return group;
 }
+
+interface CrackSegment {
+  points: [number, number][];
+  width: number;
+}
+
+// 4 progressive damage stages placed on the trapezoid wall face (outside the center hole)
+const CRACK_STAGE_SEGMENTS: CrackSegment[][] = [
+  // Stage 1 (4 hearts left): Upper-right fracture radiating from hole corner
+  [
+    {
+      width: 0.042,
+      points: [
+        [0.34, 0.32],
+        [0.45, 0.52],
+        [0.39, 0.72],
+        [0.54, 0.94],
+        [0.49, 1.18],
+      ],
+    },
+    {
+      width: 0.026,
+      points: [
+        [0.45, 0.52],
+        [0.62, 0.58],
+        [0.71, 0.72],
+      ],
+    },
+  ],
+  // Stage 2 (3 hearts left): Lower-left fracture down to the stone base
+  [
+    {
+      width: 0.046,
+      points: [
+        [-0.36, -0.42],
+        [-0.52, -0.64],
+        [-0.44, -0.88],
+        [-0.68, -1.16],
+        [-0.74, -1.32],
+      ],
+    },
+    {
+      width: 0.028,
+      points: [
+        [-0.52, -0.64],
+        [-0.72, -0.58],
+        [-0.84, -0.74],
+      ],
+    },
+  ],
+  // Stage 3 (2 hearts left): Upper-left jagged split & fork
+  [
+    {
+      width: 0.048,
+      points: [
+        [-0.32, 0.34],
+        [-0.46, 0.56],
+        [-0.35, 0.82],
+        [-0.51, 1.06],
+        [-0.44, 1.3],
+      ],
+    },
+    {
+      width: 0.03,
+      points: [
+        [-0.35, 0.82],
+        [-0.14, 0.96],
+        [-0.04, 1.18],
+      ],
+    },
+  ],
+  // Stage 4 (1 heart left - critical): Lower-right & crown center cracks
+  [
+    {
+      width: 0.052,
+      points: [
+        [0.38, -0.44],
+        [0.56, -0.68],
+        [0.47, -0.95],
+        [0.68, -1.24],
+      ],
+    },
+    {
+      width: 0.044,
+      points: [
+        [0.02, 0.44],
+        [-0.08, 0.72],
+        [0.06, 0.98],
+        [-0.04, 1.3],
+      ],
+    },
+  ],
+];
+
+function buildRibbonShape(points: [number, number][], halfWidth: number): THREE.Shape {
+  const leftSide: [number, number][] = [];
+  const rightSide: [number, number][] = [];
+
+  for (let i = 0; i < points.length; i++) {
+    const prev = points[Math.max(0, i - 1)];
+    const next = points[Math.min(points.length - 1, i + 1)];
+    let dx = next[0] - prev[0];
+    let dy = next[1] - prev[1];
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len;
+    dy /= len;
+    const nx = -dy;
+    const ny = dx;
+
+    // Taper width near endpoints for sharp crack tips
+    const taper =
+      i === 0 || i === points.length - 1 ? 0.45 : 1.0;
+    const w = halfWidth * taper;
+    leftSide.push([points[i][0] + nx * w, points[i][1] + ny * w]);
+    rightSide.push([points[i][0] - nx * w, points[i][1] - ny * w]);
+  }
+
+  const shape = new THREE.Shape();
+  shape.moveTo(leftSide[0][0], leftSide[0][1]);
+  for (let i = 1; i < leftSide.length; i++) {
+    shape.lineTo(leftSide[i][0], leftSide[i][1]);
+  }
+  for (let i = rightSide.length - 1; i >= 0; i--) {
+    shape.lineTo(rightSide[i][0], rightSide[i][1]);
+  }
+  shape.closePath();
+  return shape;
+}
+
+/**
+ * Creates a progressive crack stage group (dark fissure + glowing blue inner-core vein)
+ * aligned to the outer surface of a monolith wall (in wallMesh pre-rotated Z plane).
+ */
+export function createCrackStageGroup(
+  stageIndex: number,
+  darkMat: THREE.Material,
+  glowMat: THREE.Material,
+  disposables: { geometries: THREE.BufferGeometry[] },
+): THREE.Group {
+  const segments = CRACK_STAGE_SEGMENTS[stageIndex] ?? CRACK_STAGE_SEGMENTS[0];
+  const group = new THREE.Group();
+
+  for (const seg of segments) {
+    const outerShape = buildRibbonShape(seg.points, seg.width);
+    const outerGeo = new THREE.ShapeGeometry(outerShape);
+    disposables.geometries.push(outerGeo);
+    const darkMesh = new THREE.Mesh(outerGeo, darkMat);
+    darkMesh.position.z = 0.212;
+    group.add(darkMesh);
+
+    const veinShape = buildRibbonShape(seg.points, seg.width * 0.42);
+    const veinGeo = new THREE.ShapeGeometry(veinShape);
+    disposables.geometries.push(veinGeo);
+    const veinMesh = new THREE.Mesh(veinGeo, glowMat);
+    veinMesh.position.z = 0.214;
+    group.add(veinMesh);
+  }
+
+  group.visible = false;
+  return group;
+}
+

@@ -1,8 +1,81 @@
 export type ShapeType = 'triangle' | 'square' | 'circle' | 'diamond';
 
-export type GamePhase = 'title' | 'playing' | 'paused' | 'gameover';
+export type GamePhase =
+  | 'title'
+  | 'boss_cutscene'
+  | 'playing'
+  | 'paused'
+  | 'gameover'
+  | 'victory';
+
+export type GameMode = 'progressive' | 'endless';
+
+export type BossState =
+  | 'none'
+  | 'attacking'
+  | 'stunned'
+  | 'countering'
+  | 'recovering'
+  | 'defeated';
+
+export type StoneSkinId =
+  | 'limestone'
+  | 'obsidian'
+  | 'jade'
+  | 'sandstone'
+  | 'amethyst'
+  | 'gold';
+
+export type IslandId =
+  | 'meadow'
+  | 'autumn'
+  | 'sakura'
+  | 'frost'
+  | 'volcanic'
+  | 'azure'
+  | 'mycelium'
+  | 'sunstone'
+  | 'cloudhaven'
+  | 'prism'
+  | 'olympus'
+  | 'crimson'
+  | 'tidal'
+  | 'clockwork'
+  | 'twilight';
+
+export type PowerupType = 'shield' | 'doubleCoins' | 'slowTime';
+
+export type PowerupCounts = Record<PowerupType, number>;
+
+export interface ActivePowerupTimers {
+  shieldSec: number;
+  doubleCoinsSec: number;
+  slowTimeSec: number;
+}
+
+export type DailyMissionKind =
+  | 'clear_levels'
+  | 'run_coins'
+  | 'match_shapes'
+  | 'combo_streak'
+  | 'defeat_boss'
+  | 'use_powerups';
+
+export interface DailyMission {
+  id: string;
+  title: string;
+  description: string;
+  kind: DailyMissionKind;
+  target: number;
+  progress: number;
+  rewardCoins: number;
+  claimed: boolean;
+}
 
 export const MAX_HEARTS = 5;
+export const BOSS_MAX_HEARTS = 10;
+export const LEVELS_PER_ISLAND = 15;
+export const TOTAL_LEVELS = 225;
 
 export const SHAPE_ORDER: readonly ShapeType[] = [
   'triangle',
@@ -71,24 +144,26 @@ export interface DifficultyState {
   telegraphDuration: number;
 }
 
-const BASE_SPEED = 2.45;
+const BASE_SPEED = 2.05;
 
 export function computeDifficultyState(
   score: number,
   streak: number,
+  levelOffset = 0,
 ): DifficultyState {
-  // Permanent score curve + dynamic streak surge
-  const scoreFactor = 1 - Math.exp(-Math.max(0, score) / 52);
+  // Permanent score curve + dynamic streak surge + progressive level pacing
+  const effectiveScore = Math.max(0, score) + Math.max(0, levelOffset) * 2.0;
+  const scoreFactor = 1 - Math.exp(-effectiveScore / 54);
   const streakFactor = 1 - Math.exp(-Math.max(0, streak) / 14);
   const combined = Math.min(1, scoreFactor * 0.62 + streakFactor * 0.38);
 
   // Endless mastery tail past score 120
-  const endlessBonus = Math.max(0, score - 120) * 0.008;
+  const endlessBonus = Math.max(0, effectiveScore - 120) * 0.0055;
 
-  const speed = Math.min(8.2, BASE_SPEED + combined * 4.95 + endlessBonus);
+  const speed = Math.min(6.8, BASE_SPEED + combined * 3.85 + endlessBonus);
   const speedScale = Math.round((speed / BASE_SPEED) * 10) / 10;
-  const spawnInterval = Math.max(0.74, 1.95 - combined * 1.15);
-  const telegraphDuration = Math.max(0.13, 0.26 - combined * 0.12);
+  const spawnInterval = Math.max(0.88, 2.15 - combined * 1.12);
+  const telegraphDuration = Math.max(0.16, 0.28 - combined * 0.11);
   const level = 1 + Math.floor(combined * 8) + Math.floor(endlessBonus * 2);
 
   return {
@@ -102,10 +177,15 @@ export function computeDifficultyState(
 
 export interface HudSnapshot {
   phase: GamePhase;
+  mode: GameMode;
   score: number;
   bestScore: number;
+  coins: number;
+  runCoins: number;
+  bonusChestCoins: number;
   hearts: number;
   maxHearts: number;
+  isTutorialUnlimitedHearts: boolean;
   streak: number;
   maxStreak: number;
   multiplier: number;
@@ -114,6 +194,31 @@ export interface HudSnapshot {
   difficultyLevel: number;
   leftShape: ShapeType;
   rightShape: ShapeType;
+  bossFacingShape: ShapeType;
   nextShape: ShapeType | null;
   turnCount: number;
+  activeIsland: IslandId;
+  activeLevel: number;
+  globalLevel: number;
+  unlockedIslands: IslandId[];
+  completedIslands: IslandId[];
+  highestLevelByIsland: Record<IslandId, number>;
+  completedLevelsByIsland: Record<IslandId, number[]>;
+  newlyUnlockedIsland: IslandId | null;
+  stageGoal: number | null;
+  equippedSkin: StoneSkinId;
+  unlockedSkins: StoneSkinId[];
+  powerupCounts: PowerupCounts;
+  activePowerups: ActivePowerupTimers;
+  dailyMissions: DailyMission[];
+  dailyMissionsDate: string;
+  isBossLevel: boolean;
+  bossName: string | null;
+  bossHp: number;
+  bossMaxHp: number;
+  bossState: BossState;
+  bossStunShape: ShapeType | null;
+  bossStunProgress: number;
+  bossBarrageProgress: number;
+  cutsceneProgress: number;
 }

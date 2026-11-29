@@ -41,10 +41,15 @@ export const StonegateTitleLockup: React.FC = () => (
   </svg>
 );
 
-export const ShieldHeartIcon: React.FC<{ active: boolean }> = ({ active }) => (
+export const ShieldHeartIcon: React.FC<{ active: boolean; compact?: boolean }> = ({
+  active,
+  compact = false,
+}) => (
   <svg
     viewBox="0 0 24 24"
-    className={`w-5 h-5 sm:w-6 sm:h-6 transition-transform duration-150 drop-shadow-[0_2px_4px_rgba(15,23,42,0.35)] ${
+    className={`${
+      compact ? 'w-4 h-4 sm:w-5 sm:h-5' : 'w-5 h-5 sm:w-6 sm:h-6'
+    } transition-transform duration-150 drop-shadow-[0_2px_4px_rgba(15,23,42,0.35)] ${
       active ? 'scale-100' : 'scale-90 opacity-35'
     }`}
     aria-hidden="true"
@@ -122,3 +127,33 @@ export const ShapeGlyph: React.FC<{
     </svg>
   );
 };
+
+export const GemCoinIcon: React.FC<{ size?: number; className?: string }> = ({
+  size = 18,
+  className = '',
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    className={className}
+    aria-hidden="true"
+  >
+    <circle
+      cx="12"
+      cy="12"
+      r="10"
+      fill="#F59E0B"
+      stroke="#FEF08A"
+      strokeWidth="1.8"
+    />
+    <polygon
+      points="12,5.5 16.5,12 12,18.5 7.5,12"
+      fill="#38BDF8"
+      stroke="#FFFFFF"
+      strokeWidth="1.2"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
