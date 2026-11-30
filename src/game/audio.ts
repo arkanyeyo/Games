@@ -17,6 +17,7 @@ export type SoundClipId =
   | 'purchase'
   | 'victory'
   | 'boss_rumble'
+  | 'boss_roar'
   | 'boss_stun'
   | 'counter_launch'
   | 'boss_hit'
@@ -24,15 +25,41 @@ export type SoundClipId =
   | 'shield_block'
   | 'boss_crumble'
   | 'gate_open'
-  | 'mission_claim';
+  | 'mission_claim'
+  | 'jump'
+  | 'shockwave_slam'
+  | 'ice_freeze'
+  | 'ice_thaw'
+  | 'fireball'
+  | 'shark_launch'
+  | 'lightning'
+  | 'hydra_split'
+  | 'tail_whip';
 
-export type MusicMode = 'menu' | 'gameplay' | 'boss' | 'paused' | 'gameover';
+export const DUBSTEP_BPM = 108;
+export const DUBSTEP_BEAT_SEC = 60 / DUBSTEP_BPM;
+export const DUBSTEP_STEP_SEC = DUBSTEP_BEAT_SEC / 2;
+
+export type MusicMode =
+  | 'menu'
+  | 'gameplay'
+  | 'boss'
+  | 'minigame'
+  | 'paused'
+  | 'gameover';
 
 interface ClipPlayOptions {
   playbackRate?: number;
   volume?: number;
   pan?: number;
   delay?: number;
+}
+
+const SEMITONE_SHIFTS = [0, 2, -2, 3, -3, 5, -5, 7];
+
+function transposeFreq(freq: number, semitones: number): number {
+  if (freq <= 0 || semitones === 0) return freq;
+  return freq * Math.pow(2, semitones / 12);
 }
 
 // Main Menu: Dreamy Fmaj7 -> G6 -> Em7 -> Am9 ambient progression (Hz)
@@ -49,34 +76,304 @@ const MENU_ARP: number[] = [
   523.25, 659.25, 987.77, 783.99,
 ];
 
-// Gameplay: Chill rhythmic Dm9 -> Bbmaj7 -> Fmaj7 -> C6 progression (Hz)
-const GAME_BASS: number[] = [73.42, 58.27, 87.31, 65.41]; // D2, Bb1, F2, C2
-const GAME_CHORDS: number[][] = [
-  [293.66, 349.23, 440.0, 523.25], // Dm7
-  [233.08, 349.23, 440.0, 587.33], // Bbmaj7
-  [261.63, 349.23, 440.0, 523.25], // Fmaj7/C
-  [261.63, 329.63, 392.0, 440.0], // C6
-];
-const GAME_LEAD: number[] = [
-  523.25, 0, 587.33, 659.25, 0, 587.33, 523.25, 440.0,
-  587.33, 0, 659.25, 698.46, 0, 659.25, 587.33, 523.25,
-  523.25, 0, 659.25, 880.0, 0, 783.99, 659.25, 587.33,
-  523.25, 0, 440.0, 523.25, 0, 587.33, 659.25, 0,
+interface GameplayTrack {
+  stepDur: number;
+  leadWave: OscillatorType;
+  bass: number[];
+  chords: number[][];
+  lead: number[];
+  kickSteps: number[];
+}
+
+const GAMEPLAY_TRACKS: GameplayTrack[] = [
+  {
+    // 1. Emerald Chill: Dm9 -> Bbmaj7 -> Fmaj7 -> C6
+    stepDur: 0.35,
+    leadWave: 'sine',
+    bass: [73.42, 58.27, 87.31, 65.41],
+    chords: [
+      [293.66, 349.23, 440.0, 523.25],
+      [233.08, 349.23, 440.0, 587.33],
+      [261.63, 349.23, 440.0, 523.25],
+      [261.63, 329.63, 392.0, 440.0],
+    ],
+    lead: [
+      523.25, 0, 587.33, 659.25, 0, 587.33, 523.25, 440.0,
+      587.33, 0, 659.25, 698.46, 0, 659.25, 587.33, 523.25,
+      523.25, 0, 659.25, 880.0, 0, 783.99, 659.25, 587.33,
+      523.25, 0, 440.0, 523.25, 0, 587.33, 659.25, 0,
+    ],
+    kickSteps: [0, 4],
+  },
+  {
+    // 2. Sunset Drift: Am7 -> Fmaj7 -> Cmaj7 -> G6
+    stepDur: 0.38,
+    leadWave: 'triangle',
+    bass: [110.0, 87.31, 65.41, 98.0],
+    chords: [
+      [220.0, 261.63, 329.63, 392.0],
+      [174.61, 261.63, 329.63, 440.0],
+      [261.63, 329.63, 392.0, 493.88],
+      [196.0, 293.66, 329.63, 493.88],
+    ],
+    lead: [
+      659.25, 523.25, 0, 783.99, 659.25, 0, 587.33, 523.25,
+      440.0, 523.25, 659.25, 0, 523.25, 0, 440.0, 392.0,
+      523.25, 659.25, 783.99, 0, 880.0, 783.99, 659.25, 0,
+      587.33, 659.25, 783.99, 587.33, 493.88, 0, 440.0, 0,
+    ],
+    kickSteps: [0, 3, 5],
+  },
+  {
+    // 3. Sakura Breeze: Em9 -> Cmaj7 -> Am9 -> B7sus4
+    stepDur: 0.37,
+    leadWave: 'sine',
+    bass: [82.41, 65.41, 55.0, 61.74],
+    chords: [
+      [246.94, 329.63, 392.0, 493.88],
+      [261.63, 329.63, 392.0, 493.88],
+      [220.0, 261.63, 329.63, 493.88],
+      [246.94, 329.63, 369.99, 440.0],
+    ],
+    lead: [
+      783.99, 0, 659.25, 587.33, 659.25, 0, 493.88, 0,
+      523.25, 659.25, 783.99, 0, 987.77, 783.99, 659.25, 0,
+      587.33, 0, 659.25, 783.99, 880.0, 0, 783.99, 659.25,
+      739.99, 659.25, 587.33, 0, 493.88, 587.33, 659.25, 0,
+    ],
+    kickSteps: [0, 4, 6],
+  },
+  {
+    // 4. Glacier Calm: Cm9 -> Abmaj7 -> Ebmaj7 -> Bb6
+    stepDur: 0.4,
+    leadWave: 'triangle',
+    bass: [65.41, 103.83, 77.78, 58.27],
+    chords: [
+      [261.63, 311.13, 392.0, 466.16],
+      [207.65, 261.63, 311.13, 392.0],
+      [311.13, 392.0, 466.16, 587.33],
+      [233.08, 293.66, 349.23, 392.0],
+    ],
+    lead: [
+      587.33, 0, 622.25, 783.99, 0, 622.25, 587.33, 466.16,
+      523.25, 587.33, 622.25, 0, 783.99, 0, 622.25, 523.25,
+      466.16, 0, 587.33, 622.25, 783.99, 0, 932.33, 783.99,
+      698.46, 622.25, 587.33, 0, 466.16, 523.25, 0, 0,
+    ],
+    kickSteps: [0, 4],
+  },
+  {
+    // 5. Lagoon Groove: Gm9 -> Ebmaj7 -> Bbmaj7 -> F6
+    stepDur: 0.36,
+    leadWave: 'sine',
+    bass: [98.0, 77.78, 58.27, 87.31],
+    chords: [
+      [196.0, 293.66, 349.23, 440.0],
+      [233.08, 311.13, 392.0, 466.16],
+      [233.08, 293.66, 349.23, 440.0],
+      [261.63, 349.23, 392.0, 440.0],
+    ],
+    lead: [
+      783.99, 698.46, 587.33, 0, 698.46, 783.99, 880.0, 0,
+      932.33, 783.99, 698.46, 587.33, 0, 622.25, 698.46, 0,
+      587.33, 698.46, 880.0, 0, 932.33, 880.0, 783.99, 698.46,
+      659.25, 587.33, 523.25, 0, 440.0, 523.25, 587.33, 0,
+    ],
+    kickSteps: [0, 3, 6],
+  },
+  {
+    // 6. Cosmic Temple: F#m7 -> Dmaj7 -> Amaj7 -> E6
+    stepDur: 0.39,
+    leadWave: 'triangle',
+    bass: [92.5, 73.42, 110.0, 82.41],
+    chords: [
+      [220.0, 277.18, 329.63, 369.99],
+      [220.0, 277.18, 293.66, 369.99],
+      [220.0, 277.18, 329.63, 415.3],
+      [246.94, 329.63, 369.99, 415.3],
+    ],
+    lead: [
+      554.37, 0, 659.25, 739.99, 0, 830.61, 739.99, 659.25,
+      587.33, 659.25, 739.99, 0, 880.0, 739.99, 659.25, 554.37,
+      659.25, 0, 830.61, 880.0, 987.77, 0, 880.0, 830.61,
+      739.99, 659.25, 554.37, 0, 493.88, 554.37, 659.25, 0,
+    ],
+    kickSteps: [0, 4],
+  },
 ];
 
-// Boss Battle: Intense 136 BPM Em -> C -> D -> B7 heroic minor riff (Hz)
-const BOSS_BASS: number[] = [82.41, 65.41, 73.42, 61.74]; // E2, C2, D2, B1
-const BOSS_STABS: number[][] = [
-  [164.81, 246.94, 329.63], // Em
-  [130.81, 196.0, 261.63], // C
-  [146.83, 220.0, 293.66], // D
-  [123.47, 185.0, 246.94], // Bm/B
+interface BossTrack {
+  stepDur: number;
+  bass: number[];
+  stabs: number[][];
+  lead: number[];
+}
+
+const BOSS_TRACKS: BossTrack[] = [
+  {
+    // Em -> C -> D -> Bm
+    stepDur: 0.25,
+    bass: [82.41, 65.41, 73.42, 61.74],
+    stabs: [
+      [164.81, 246.94, 329.63],
+      [130.81, 196.0, 261.63],
+      [146.83, 220.0, 293.66],
+      [123.47, 185.0, 246.94],
+    ],
+    lead: [
+      659.25, 0, 783.99, 659.25, 987.77, 0, 880.0, 783.99,
+      659.25, 0, 783.99, 1046.5, 987.77, 0, 783.99, 659.25,
+      587.33, 0, 739.99, 880.0, 783.99, 0, 739.99, 587.33,
+      617.35, 0, 739.99, 987.77, 1174.66, 0, 987.77, 739.99,
+    ],
+  },
+  {
+    // Dm -> Bb -> Gm -> A
+    stepDur: 0.26,
+    bass: [73.42, 58.27, 98.0, 55.0],
+    stabs: [
+      [146.83, 220.0, 293.66],
+      [116.54, 174.61, 233.08],
+      [196.0, 233.08, 293.66],
+      [164.81, 220.0, 277.18],
+    ],
+    lead: [
+      587.33, 0, 698.46, 880.0, 783.99, 0, 698.46, 587.33,
+      698.46, 0, 880.0, 932.33, 880.0, 0, 698.46, 587.33,
+      587.33, 783.99, 932.33, 0, 1046.5, 932.33, 783.99, 0,
+      880.0, 830.61, 698.46, 659.25, 554.37, 0, 659.25, 0,
+    ],
+  },
+  {
+    // Cm -> Ab -> Fm -> G
+    stepDur: 0.255,
+    bass: [65.41, 103.83, 87.31, 98.0],
+    stabs: [
+      [130.81, 196.0, 261.63],
+      [155.56, 207.65, 261.63],
+      [174.61, 207.65, 261.63],
+      [146.83, 196.0, 246.94],
+    ],
+    lead: [
+      523.25, 0, 622.25, 783.99, 698.46, 0, 622.25, 523.25,
+      622.25, 783.99, 830.61, 0, 783.99, 622.25, 523.25, 0,
+      698.46, 0, 830.61, 1046.5, 932.33, 0, 830.61, 698.46,
+      783.99, 739.99, 622.25, 587.33, 493.88, 0, 587.33, 0,
+    ],
+  },
+  {
+    // F#m -> D -> E -> C#m
+    stepDur: 0.265,
+    bass: [92.5, 73.42, 82.41, 69.3],
+    stabs: [
+      [185.0, 220.0, 277.18],
+      [146.83, 220.0, 293.66],
+      [164.81, 246.94, 329.63],
+      [138.59, 207.65, 277.18],
+    ],
+    lead: [
+      739.99, 0, 880.0, 739.99, 1108.73, 0, 987.77, 880.0,
+      739.99, 880.0, 987.77, 0, 1174.66, 987.77, 880.0, 739.99,
+      659.25, 0, 830.61, 987.77, 880.0, 0, 830.61, 659.25,
+      830.61, 739.99, 659.25, 554.37, 0, 659.25, 739.99, 0,
+    ],
+  },
 ];
-const BOSS_LEAD: number[] = [
-  659.25, 0, 783.99, 659.25, 987.77, 0, 880.0, 783.99,
-  659.25, 0, 783.99, 1046.5, 987.77, 0, 783.99, 659.25,
-  587.33, 0, 739.99, 880.0, 783.99, 0, 739.99, 587.33,
-  617.35, 0, 739.99, 987.77, 1174.66, 0, 987.77, 739.99,
+
+interface DubstepTrack {
+  bpm: number;
+  sub: number[];
+  wobbleRates: number[];
+  arp: number[];
+  arpWave: OscillatorType;
+  kickSteps: number[];
+}
+
+const DUBSTEP_TRACKS: DubstepTrack[] = [
+  {
+    // Track 1: Cyber Emerald (106 BPM, Em -> G -> C -> B)
+    bpm: 106,
+    sub: [41.2, 49.0, 65.41, 61.74],
+    wobbleRates: [1, 2, 2, 1, 3, 2, 1, 2],
+    arpWave: 'triangle',
+    kickSteps: [0, 3],
+    arp: [
+      329.63, 493.88, 659.25, 0, 659.25, 493.88, 783.99, 0,
+      392.0, 587.33, 783.99, 0, 783.99, 587.33, 987.77, 0,
+      523.25, 659.25, 783.99, 0, 783.99, 659.25, 1046.5, 0,
+      493.88, 739.99, 987.77, 0, 987.77, 739.99, 1174.66, 0,
+    ],
+  },
+  {
+    // Track 2: Amber Wobble (108 BPM, Dm -> F -> Bb -> A)
+    bpm: 108,
+    sub: [36.71, 43.65, 58.27, 55.0],
+    wobbleRates: [2, 1, 2, 2, 2, 3, 2, 1],
+    arpWave: 'square',
+    kickSteps: [0, 3, 7],
+    arp: [
+      587.33, 0, 440.0, 523.25, 587.33, 0, 698.46, 659.25,
+      698.46, 0, 523.25, 659.25, 698.46, 0, 880.0, 783.99,
+      466.16, 587.33, 698.46, 0, 880.0, 698.46, 587.33, 0,
+      440.0, 554.37, 659.25, 880.0, 0, 659.25, 554.37, 440.0,
+    ],
+  },
+  {
+    // Track 3: Neon Sakura (110 BPM, Am -> F -> Dm -> E)
+    bpm: 110,
+    sub: [55.0, 43.65, 36.71, 41.2],
+    wobbleRates: [1, 2, 3, 1, 2, 2, 4, 2],
+    arpWave: 'triangle',
+    kickSteps: [0, 2, 6],
+    arp: [
+      440.0, 523.25, 659.25, 880.0, 0, 659.25, 523.25, 0,
+      349.23, 440.0, 523.25, 698.46, 0, 523.25, 440.0, 0,
+      587.33, 698.46, 880.0, 1046.5, 0, 880.0, 698.46, 587.33,
+      659.25, 830.61, 987.77, 0, 830.61, 659.25, 523.25, 493.88,
+    ],
+  },
+  {
+    // Track 4: Frost Subzero (104 BPM, Cm -> Eb -> Ab -> G)
+    bpm: 104,
+    sub: [32.7, 38.89, 51.91, 49.0],
+    wobbleRates: [1, 1, 2, 2, 2, 1, 3, 2],
+    arpWave: 'square',
+    kickSteps: [0, 3],
+    arp: [
+      523.25, 622.25, 783.99, 0, 932.33, 783.99, 622.25, 0,
+      622.25, 783.99, 932.33, 0, 1046.5, 932.33, 783.99, 0,
+      415.3, 523.25, 622.25, 830.61, 0, 622.25, 523.25, 0,
+      392.0, 493.88, 587.33, 783.99, 0, 587.33, 493.88, 0,
+    ],
+  },
+  {
+    // Track 5: Caldera Bassline (112 BPM, F#m -> D -> Bm -> C#)
+    bpm: 112,
+    sub: [46.25, 36.71, 61.74, 34.65],
+    wobbleRates: [2, 2, 1, 3, 2, 2, 3, 1],
+    arpWave: 'sawtooth',
+    kickSteps: [0, 3, 7],
+    arp: [
+      369.99, 0, 554.37, 739.99, 880.0, 739.99, 554.37, 0,
+      587.33, 0, 739.99, 880.0, 1174.66, 880.0, 739.99, 0,
+      493.88, 587.33, 739.99, 987.77, 0, 739.99, 587.33, 0,
+      554.37, 659.25, 830.61, 0, 1108.73, 830.61, 659.25, 0,
+    ],
+  },
+  {
+    // Track 6: Prism Pulse (109 BPM, Gm -> Bb -> Eb -> D)
+    bpm: 109,
+    sub: [49.0, 58.27, 38.89, 36.71],
+    wobbleRates: [1, 3, 2, 1, 2, 3, 2, 2],
+    arpWave: 'triangle',
+    kickSteps: [0, 2, 7],
+    arp: [
+      392.0, 587.33, 783.99, 932.33, 783.99, 587.33, 0, 466.16,
+      466.16, 587.33, 698.46, 932.33, 698.46, 587.33, 0, 466.16,
+      311.13, 466.16, 622.25, 783.99, 622.25, 466.16, 0, 392.0,
+      293.66, 440.0, 587.33, 739.99, 587.33, 440.0, 0, 369.99,
+    ],
+  },
 ];
 
 export class GameAudio {
@@ -88,17 +385,54 @@ export class GameAudio {
   private menuGain: GainNode | null = null;
   private gameplayGain: GainNode | null = null;
   private bossGain: GainNode | null = null;
+  private minigameGain: GainNode | null = null;
   private musicFilter: BiquadFilterNode | null = null;
 
   private clipCache = new Map<SoundClipId, AudioBuffer>();
   private muted = false;
   private musicMode: MusicMode = 'menu';
+  private songVariant = 0;
   private musicStep = 0;
+  private currentStepBar = 0;
   private nextNoteTime = 0;
   private schedulerTimer: number | null = null;
+  private minigameEpochCtxTime: number | null = null;
+  private minigamePauseStartedCtxTime: number | null = null;
+  private songEpochCtxTime: number | null = null;
+  private songPauseStartedCtxTime: number | null = null;
 
   constructor() {
     this.muted = this.loadMutedPreference();
+  }
+
+  public setSongVariant(variant: number): void {
+    this.songVariant = Math.max(0, Math.floor(variant));
+    this.musicStep = 0;
+    this.currentStepBar = 0;
+  }
+
+  public getMinigameBeatSec(): number {
+    const track =
+      DUBSTEP_TRACKS[this.songVariant % DUBSTEP_TRACKS.length] ??
+      DUBSTEP_TRACKS[0];
+    const islandBoost = Math.min(
+      10,
+      Math.floor(this.songVariant / DUBSTEP_TRACKS.length) * 2.5,
+    );
+    return 60 / (track.bpm + islandBoost);
+  }
+
+  public getSongBeatSec(): number {
+    if (this.musicMode === 'minigame') {
+      return this.getMinigameBeatSec();
+    }
+    if (this.musicMode === 'boss') {
+      const bossTrack = BOSS_TRACKS[this.songVariant % BOSS_TRACKS.length];
+      return bossTrack.stepDur * 0.92 * 2;
+    }
+    const gameplayTrack =
+      GAMEPLAY_TRACKS[this.songVariant % GAMEPLAY_TRACKS.length];
+    return gameplayTrack.stepDur * 0.9 * 2;
   }
 
   private loadMutedPreference(): boolean {
@@ -143,6 +477,137 @@ export class GameAudio {
     this.startMusicScheduler();
   }
 
+  private getOutputLatencySec(ctx: AudioContext): number {
+    const raw = (ctx as AudioContext & { outputLatency?: number }).outputLatency;
+    return typeof raw === 'number' && Number.isFinite(raw)
+      ? Math.max(0, Math.min(0.08, raw))
+      : 0;
+  }
+
+  public resetSongClock(): void {
+    const ctx = this.ensureContext();
+    this.musicStep = 0;
+    this.currentStepBar = 0;
+    this.songPauseStartedCtxTime = null;
+    if (ctx) {
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+      const startAt = ctx.currentTime + 0.03;
+      this.nextNoteTime = startAt;
+      this.songEpochCtxTime = startAt;
+      this.scheduleMusicAhead();
+    } else {
+      this.songEpochCtxTime = null;
+    }
+  }
+
+  public pauseSongClock(): void {
+    if (this.ctx && this.songPauseStartedCtxTime === null) {
+      this.songPauseStartedCtxTime = this.ctx.currentTime;
+    }
+  }
+
+  public resumeSongClock(): void {
+    if (
+      this.ctx &&
+      this.songEpochCtxTime !== null &&
+      this.songPauseStartedCtxTime !== null
+    ) {
+      const pausedDur = Math.max(
+        0,
+        this.ctx.currentTime - this.songPauseStartedCtxTime,
+      );
+      this.songEpochCtxTime += pausedDur;
+      this.songPauseStartedCtxTime = null;
+      this.nextNoteTime = this.ctx.currentTime + 0.03;
+      this.scheduleMusicAhead();
+    }
+  }
+
+  public getSongElapsedTime(): number | null {
+    if (
+      !this.ctx ||
+      this.ctx.state !== 'running' ||
+      this.songEpochCtxTime === null
+    ) {
+      return null;
+    }
+    if (this.songPauseStartedCtxTime !== null) {
+      return Math.max(
+        0,
+        this.songPauseStartedCtxTime - this.songEpochCtxTime,
+      );
+    }
+    return (
+      this.ctx.currentTime -
+      this.songEpochCtxTime -
+      this.getOutputLatencySec(this.ctx)
+    );
+  }
+
+  public resetMinigameClock(): void {
+    const ctx = this.ensureContext();
+    this.musicStep = 0;
+    this.currentStepBar = 0;
+    this.minigamePauseStartedCtxTime = null;
+    if (ctx) {
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+      const startAt = ctx.currentTime + 0.04;
+      this.nextNoteTime = startAt;
+      this.minigameEpochCtxTime = startAt;
+      this.scheduleMusicAhead();
+    } else {
+      this.minigameEpochCtxTime = null;
+    }
+  }
+
+  public pauseMinigameClock(): void {
+    if (this.ctx && this.minigamePauseStartedCtxTime === null) {
+      this.minigamePauseStartedCtxTime = this.ctx.currentTime;
+    }
+  }
+
+  public resumeMinigameClock(): void {
+    if (
+      this.ctx &&
+      this.minigameEpochCtxTime !== null &&
+      this.minigamePauseStartedCtxTime !== null
+    ) {
+      const pausedDur = Math.max(
+        0,
+        this.ctx.currentTime - this.minigamePauseStartedCtxTime,
+      );
+      this.minigameEpochCtxTime += pausedDur;
+      this.minigamePauseStartedCtxTime = null;
+      this.nextNoteTime = this.ctx.currentTime + 0.04;
+      this.scheduleMusicAhead();
+    }
+  }
+
+  public getMinigameElapsedTime(): number | null {
+    if (
+      !this.ctx ||
+      this.ctx.state !== 'running' ||
+      this.minigameEpochCtxTime === null
+    ) {
+      return null;
+    }
+    if (this.minigamePauseStartedCtxTime !== null) {
+      return Math.max(
+        0,
+        this.minigamePauseStartedCtxTime - this.minigameEpochCtxTime,
+      );
+    }
+    return (
+      this.ctx.currentTime -
+      this.minigameEpochCtxTime -
+      this.getOutputLatencySec(this.ctx)
+    );
+  }
+
   public setMusicMode(mode: MusicMode): void {
     this.musicMode = mode;
     const ctx = this.ctx;
@@ -151,6 +616,7 @@ export class GameAudio {
       !this.menuGain ||
       !this.gameplayGain ||
       !this.bossGain ||
+      !this.minigameGain ||
       !this.musicBusGain ||
       !this.musicFilter
     ) {
@@ -162,20 +628,30 @@ export class GameAudio {
       this.menuGain.gain.setTargetAtTime(1.0, now, 0.35);
       this.gameplayGain.gain.setTargetAtTime(0.0, now, 0.25);
       this.bossGain.gain.setTargetAtTime(0.0, now, 0.25);
+      this.minigameGain.gain.setTargetAtTime(0.0, now, 0.2);
       this.musicBusGain.gain.setTargetAtTime(0.24, now, 0.25);
       this.musicFilter.frequency.setTargetAtTime(1450, now, 0.35);
     } else if (mode === 'gameplay') {
       this.menuGain.gain.setTargetAtTime(0.0, now, 0.28);
       this.gameplayGain.gain.setTargetAtTime(1.0, now, 0.35);
       this.bossGain.gain.setTargetAtTime(0.0, now, 0.25);
+      this.minigameGain.gain.setTargetAtTime(0.0, now, 0.2);
       this.musicBusGain.gain.setTargetAtTime(0.23, now, 0.25);
       this.musicFilter.frequency.setTargetAtTime(2100, now, 0.35);
     } else if (mode === 'boss') {
       this.menuGain.gain.setTargetAtTime(0.0, now, 0.2);
       this.gameplayGain.gain.setTargetAtTime(0.0, now, 0.2);
       this.bossGain.gain.setTargetAtTime(1.0, now, 0.22);
+      this.minigameGain.gain.setTargetAtTime(0.0, now, 0.2);
       this.musicBusGain.gain.setTargetAtTime(0.3, now, 0.2);
       this.musicFilter.frequency.setTargetAtTime(3400, now, 0.25);
+    } else if (mode === 'minigame') {
+      this.menuGain.gain.setTargetAtTime(0.0, now, 0.12);
+      this.gameplayGain.gain.setTargetAtTime(0.0, now, 0.12);
+      this.bossGain.gain.setTargetAtTime(0.0, now, 0.12);
+      this.minigameGain.gain.setTargetAtTime(1.0, now, 0.08);
+      this.musicBusGain.gain.setTargetAtTime(0.34, now, 0.12);
+      this.musicFilter.frequency.setTargetAtTime(5200, now, 0.12);
     } else if (mode === 'paused') {
       // Duck and warm-filter music while paused
       this.musicBusGain.gain.setTargetAtTime(0.11, now, 0.2);
@@ -185,6 +661,7 @@ export class GameAudio {
       this.menuGain.gain.setTargetAtTime(0.0, now, 0.35);
       this.gameplayGain.gain.setTargetAtTime(0.0, now, 0.35);
       this.bossGain.gain.setTargetAtTime(0.0, now, 0.35);
+      this.minigameGain.gain.setTargetAtTime(0.0, now, 0.25);
       this.musicBusGain.gain.setTargetAtTime(0.0, now, 0.35);
     }
   }
@@ -229,9 +706,13 @@ export class GameAudio {
       const bossGain = ctx.createGain();
       bossGain.gain.value = this.musicMode === 'boss' ? 1.0 : 0.0;
 
+      const minigameGain = ctx.createGain();
+      minigameGain.gain.value = this.musicMode === 'minigame' ? 1.0 : 0.0;
+
       menuGain.connect(musicFilter);
       gameplayGain.connect(musicFilter);
       bossGain.connect(musicFilter);
+      minigameGain.connect(musicFilter);
       musicFilter.connect(musicBusGain);
       musicBusGain.connect(masterGain);
 
@@ -247,6 +728,7 @@ export class GameAudio {
       this.menuGain = menuGain;
       this.gameplayGain = gameplayGain;
       this.bossGain = bossGain;
+      this.minigameGain = minigameGain;
       this.musicFilter = musicFilter;
 
       this.setMusicMode(this.musicMode);
@@ -259,7 +741,7 @@ export class GameAudio {
     this.nextNoteTime = this.ctx.currentTime + 0.08;
     this.schedulerTimer = window.setInterval(() => {
       this.scheduleMusicAhead();
-    }, 90);
+    }, 65);
   }
 
   private scheduleMusicAhead(): void {
@@ -272,12 +754,17 @@ export class GameAudio {
 
     // Lookahead window 0.24s
     while (this.nextNoteTime < ctx.currentTime + 0.24) {
+      const gameplayTrack =
+        GAMEPLAY_TRACKS[this.songVariant % GAMEPLAY_TRACKS.length];
+      const bossTrack = BOSS_TRACKS[this.songVariant % BOSS_TRACKS.length];
       const stepDur =
         this.musicMode === 'menu'
           ? 0.38
           : this.musicMode === 'boss'
-            ? 0.21
-            : 0.30;
+            ? bossTrack.stepDur * 0.92
+            : this.musicMode === 'minigame'
+              ? this.getMinigameBeatSec() / 2
+              : gameplayTrack.stepDur * 0.9;
       this.scheduleStep(this.musicStep, this.nextNoteTime, stepDur);
       this.nextNoteTime += stepDur;
       this.musicStep = (this.musicStep + 1) % 32;
@@ -287,6 +774,7 @@ export class GameAudio {
   private scheduleStep(step: number, time: number, stepDur: number): void {
     const ctx = this.ctx;
     if (!ctx) return;
+    this.currentStepBar = Math.floor(step / 8) % 4;
 
     // 1. Main Menu Chill Ambient Pad + Kalimba Plucks
     if (this.menuGain && this.musicMode === 'menu') {
@@ -323,11 +811,22 @@ export class GameAudio {
       }
     }
 
-    // 2. Gameplay Chill Lo-Fi Groove (Warm Chords + Mellow Sub-Bass + Soft Melody)
+    // 2. Gameplay Chill Lo-Fi Groove (Distinct key, chords, melody & groove per level)
     if (this.gameplayGain && this.musicMode === 'gameplay') {
-      const bar = Math.floor(step / 8) % GAME_CHORDS.length;
+      const track = GAMEPLAY_TRACKS[this.songVariant % GAMEPLAY_TRACKS.length];
+      const melodyBank =
+        GAMEPLAY_TRACKS[
+          (this.songVariant + Math.floor(this.songVariant / GAMEPLAY_TRACKS.length)) %
+            GAMEPLAY_TRACKS.length
+        ];
+      const semitones =
+        SEMITONE_SHIFTS[
+          Math.floor(this.songVariant / GAMEPLAY_TRACKS.length) %
+            SEMITONE_SHIFTS.length
+        ];
+      const bar = Math.floor(step / 8) % track.chords.length;
       const stepInBar = step % 8;
-      const chord = GAME_CHORDS[bar];
+      const chord = track.chords[bar];
 
       // Gentle warm chord swell on beat 1 & off-beat push on step 5
       if (stepInBar === 0 || stepInBar === 5) {
@@ -337,7 +836,7 @@ export class GameAudio {
           this.triggerMusicVoice(
             this.gameplayGain,
             'triangle',
-            chord[i],
+            transposeFreq(chord[i], semitones),
             time,
             dur,
             amp,
@@ -348,7 +847,7 @@ export class GameAudio {
 
       // Warm sub-bass pulse on beats 0, 3, 6
       if (stepInBar === 0 || stepInBar === 3 || stepInBar === 6) {
-        const bassFreq = GAME_BASS[bar];
+        const bassFreq = transposeFreq(track.bass[bar], semitones);
         this.triggerMusicVoice(
           this.gameplayGain,
           'sine',
@@ -360,12 +859,16 @@ export class GameAudio {
         );
       }
 
-      // Soft chill melody notes
-      const leadFreq = GAME_LEAD[step % GAME_LEAD.length];
+      // Soft chill melody notes (rotated per level for unique phrasing)
+      const leadOffset = (this.songVariant * 4) % melodyBank.lead.length;
+      const leadFreq = transposeFreq(
+        melodyBank.lead[(step + leadOffset) % melodyBank.lead.length],
+        semitones,
+      );
       if (leadFreq > 0) {
         this.triggerMusicVoice(
           this.gameplayGain,
-          'sine',
+          track.leadWave,
           leadFreq,
           time,
           stepDur * 1.5,
@@ -374,8 +877,8 @@ export class GameAudio {
         );
       }
 
-      // Subtle soft lo-fi kick on 0 and 4
-      if (stepInBar === 0 || stepInBar === 4) {
+      // Subtle soft lo-fi kick
+      if (track.kickSteps.includes(stepInBar)) {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
         osc.type = 'sine';
@@ -391,41 +894,53 @@ export class GameAudio {
       }
     }
 
-    // 3. Intense Boss Battle Theme (Driving Bass Ostinato + Dramatic Stabs + Urgent Lead)
+    // 3. Boss Battle Theme (Distinct heroic minor theme per island boss)
     if (this.bossGain && this.musicMode === 'boss') {
-      const bar = Math.floor(step / 8) % BOSS_STABS.length;
+      const track = BOSS_TRACKS[this.songVariant % BOSS_TRACKS.length];
+      const semitones =
+        SEMITONE_SHIFTS[
+          Math.floor(this.songVariant / BOSS_TRACKS.length) %
+            SEMITONE_SHIFTS.length
+        ];
+      const bar = Math.floor(step / 8) % track.stabs.length;
       const stepInBar = step % 8;
-      const chord = BOSS_STABS[bar];
+      const chord = track.stabs[bar];
 
-      // Driving 8th-note sawtooth/triangle bass ostinato
-      const bassFreq = BOSS_BASS[bar] * (stepInBar % 2 === 1 ? 2 : 1);
+      // Driving 8th-note bass ostinato
+      const bassFreq = transposeFreq(
+        track.bass[bar] * (stepInBar % 2 === 1 ? 2 : 1),
+        semitones,
+      );
       this.triggerMusicVoice(
         this.bossGain,
         'sawtooth',
         bassFreq,
         time,
         stepDur * 0.82,
-        0.18,
+        0.16,
         0.006,
       );
 
-      // Heavy dramatic chord stabs on beats 0, 3, 6
+      // Dramatic chord stabs on beats 0, 3, 6
       if (stepInBar === 0 || stepInBar === 3 || stepInBar === 6) {
         for (let i = 0; i < chord.length; i++) {
           this.triggerMusicVoice(
             this.bossGain,
             'sawtooth',
-            chord[i],
+            transposeFreq(chord[i], semitones),
             time,
             stepDur * 1.6,
-            0.09,
+            0.085,
             0.01,
           );
         }
       }
 
-      // Urgent boss melody lead
-      const leadFreq = BOSS_LEAD[step % BOSS_LEAD.length];
+      // Boss melody lead
+      const leadFreq = transposeFreq(
+        track.lead[step % track.lead.length],
+        semitones,
+      );
       if (leadFreq > 0) {
         this.triggerMusicVoice(
           this.bossGain,
@@ -433,7 +948,7 @@ export class GameAudio {
           leadFreq,
           time,
           stepDur * 1.15,
-          0.16,
+          0.15,
           0.008,
         );
       }
@@ -446,12 +961,166 @@ export class GameAudio {
         osc.frequency.setValueAtTime(125, time);
         osc.frequency.exponentialRampToValueAtTime(40, time + 0.1);
         g.gain.setValueAtTime(0.001, time);
-        g.gain.linearRampToValueAtTime(0.32, time + 0.006);
+        g.gain.linearRampToValueAtTime(0.3, time + 0.006);
         g.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
         osc.connect(g);
         g.connect(this.bossGain);
         osc.start(time);
         osc.stop(time + 0.13);
+      }
+    }
+
+    // 4. Neon Dubstep Rhythm Track (88-96 BPM Half-Time Drums + Wobble Bass + Neon Synth Arp, unique per minigame node)
+    if (this.minigameGain && this.musicMode === 'minigame') {
+      const track = DUBSTEP_TRACKS[this.songVariant % DUBSTEP_TRACKS.length];
+      const semitones =
+        SEMITONE_SHIFTS[
+          Math.floor(this.songVariant / DUBSTEP_TRACKS.length) %
+            SEMITONE_SHIFTS.length
+        ];
+      const beatSec = this.getMinigameBeatSec();
+      const bar = Math.floor(step / 8) % track.sub.length;
+      const stepInBar = step % 8;
+      const subFreq = transposeFreq(track.sub[bar], semitones);
+
+      // Deep Sub-Bass Sine Drop on beat 0 & beat 3
+      if (stepInBar === 0 || stepInBar === 6) {
+        const dur = stepInBar === 0 ? stepDur * 3.8 : stepDur * 1.9;
+        this.triggerMusicVoice(
+          this.minigameGain,
+          'sine',
+          subFreq,
+          time,
+          dur,
+          0.34,
+          0.008,
+        );
+      }
+
+      // Signature LFO Wobble Bass (sawtooth -> resonant lowpass modulated by LFO)
+      if (stepInBar !== 4) {
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        const g = ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(subFreq * 2, time);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(720, time);
+        filter.Q.setValueAtTime(5.2, time);
+
+        const wobCycles =
+          track.wobbleRates[stepInBar % track.wobbleRates.length];
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(wobCycles / beatSec, time);
+        lfoGain.gain.setValueAtTime(580, time);
+
+        lfo.connect(lfoGain);
+        lfoGain.connect(filter.frequency);
+
+        const dur = stepDur * 0.94;
+        g.gain.setValueAtTime(0.001, time);
+        g.gain.linearRampToValueAtTime(0.23, time + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+        osc.connect(filter);
+        filter.connect(g);
+        g.connect(this.minigameGain);
+
+        lfo.start(time);
+        osc.start(time);
+        lfo.stop(time + dur + 0.02);
+        osc.stop(time + dur + 0.02);
+      }
+
+      // Bright Neon Synth Lead Arp (unique melody per minigame track)
+      const arpFreq = transposeFreq(
+        track.arp[step % track.arp.length],
+        semitones,
+      );
+      if (arpFreq > 0) {
+        this.triggerMusicVoice(
+          this.minigameGain,
+          step % 2 === 0 ? track.arpWave : 'triangle',
+          arpFreq,
+          time,
+          stepDur * 0.85,
+          0.11,
+          0.006,
+        );
+      }
+
+      // Half-Time Dubstep Kick
+      if (track.kickSteps.includes(stepInBar)) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(145, time);
+        osc.frequency.exponentialRampToValueAtTime(38, time + 0.14);
+        g.gain.setValueAtTime(0.001, time);
+        g.gain.linearRampToValueAtTime(0.42, time + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
+        osc.connect(g);
+        g.connect(this.minigameGain);
+        osc.start(time);
+        osc.stop(time + 0.17);
+      }
+
+      // Heavy Dubstep Snare / Clap on Beat 2 (stepInBar === 4)
+      if (stepInBar === 4) {
+        const snareOsc = ctx.createOscillator();
+        const snareGain = ctx.createGain();
+        snareOsc.type = 'triangle';
+        snareOsc.frequency.setValueAtTime(210, time);
+        snareOsc.frequency.exponentialRampToValueAtTime(95, time + 0.1);
+        snareGain.gain.setValueAtTime(0.32, time);
+        snareGain.gain.exponentialRampToValueAtTime(0.001, time + 0.13);
+        snareOsc.connect(snareGain);
+        snareGain.connect(this.minigameGain);
+        snareOsc.start(time);
+        snareOsc.stop(time + 0.14);
+
+        const noiseLen = Math.floor(ctx.sampleRate * 0.16);
+        const noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+        const ch = noiseBuf.getChannelData(0);
+        for (let i = 0; i < noiseLen; i++) {
+          ch[i] = (Math.random() * 2 - 1) * Math.exp((-i / noiseLen) * 4.5);
+        }
+        const noiseSrc = ctx.createBufferSource();
+        noiseSrc.buffer = noiseBuf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(1100, time);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.28, time);
+        noiseSrc.connect(hp);
+        hp.connect(ng);
+        ng.connect(this.minigameGain);
+        noiseSrc.start(time);
+      }
+
+      // Crisp Off-Beat Hi-Hat
+      if (stepInBar % 2 === 1) {
+        const hatLen = Math.floor(ctx.sampleRate * 0.045);
+        const hatBuf = ctx.createBuffer(1, hatLen, ctx.sampleRate);
+        const ch = hatBuf.getChannelData(0);
+        for (let i = 0; i < hatLen; i++) {
+          ch[i] = (Math.random() * 2 - 1) * Math.exp((-i / hatLen) * 6.0);
+        }
+        const hatSrc = ctx.createBufferSource();
+        hatSrc.buffer = hatBuf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(5500, time);
+        const hg = ctx.createGain();
+        hg.gain.setValueAtTime(0.11, time);
+        hatSrc.connect(hp);
+        hp.connect(hg);
+        hg.connect(this.minigameGain);
+        hatSrc.start(time);
       }
     }
   }
@@ -500,6 +1169,7 @@ export class GameAudio {
       'purchase',
       'victory',
       'boss_rumble',
+      'boss_roar',
       'boss_stun',
       'counter_launch',
       'boss_hit',
@@ -508,6 +1178,15 @@ export class GameAudio {
       'boss_crumble',
       'gate_open',
       'mission_claim',
+      'jump',
+      'shockwave_slam',
+      'ice_freeze',
+      'ice_thaw',
+      'fireball',
+      'shark_launch',
+      'lightning',
+      'hydra_split',
+      'tail_whip',
     ];
     for (const id of ids) {
       this.getOrBuildClip(ctx, id);
@@ -764,6 +1443,24 @@ export class GameAudio {
         });
       }
 
+      case 'boss_roar': {
+        return makeBuffer(1.45, (t) => {
+          const attack = 1 - Math.exp(-t * 18);
+          const release = t < 0.72 ? 1 : Math.exp(-(t - 0.72) * 3.4);
+          const env = attack * release;
+          const pitch = 132 - Math.min(1, t / 1.1) * 62 + Math.sin(t * 28) * 6;
+          const flutter = 0.72 + 0.28 * Math.sin(2 * Math.PI * 34 * t);
+          const voice =
+            Math.sin(2 * Math.PI * pitch * t) * 0.55 +
+            Math.sin(2 * Math.PI * pitch * 2.02 * t) * 0.36 +
+            Math.sin(2 * Math.PI * pitch * 3.15 * t) * 0.22;
+          const snarl =
+            Math.sin(2 * Math.PI * (290 - t * 125) * t) * 0.25 +
+            (Math.random() * 2 - 1) * 0.42;
+          return Math.tanh((voice * flutter + snarl) * 1.65) * env * 0.72;
+        });
+      }
+
       case 'boss_stun': {
         return makeBuffer(0.55, (t) => {
           const notes = [880, 659.25, 1174.66];
@@ -874,6 +1571,95 @@ export class GameAudio {
           return sum;
         });
       }
+
+      case 'jump': {
+        return makeBuffer(0.22, (t) => {
+          const env = (1 - Math.exp(-t * 140)) * Math.exp(-t * 14);
+          const f = 175 + t * 1150;
+          return (Math.sin(2 * Math.PI * f * t) * 0.65 + Math.sin(2 * Math.PI * f * 0.5 * t) * 0.35) * env * 0.62;
+        });
+      }
+
+      case 'shockwave_slam': {
+        return makeBuffer(0.62, (t) => {
+          const env = Math.exp(-t * 5.8);
+          const sub = Math.sin(2 * Math.PI * (96 * Math.exp(-t * 7.5) + 32) * t) * 0.72;
+          const rubble = (Math.random() * 2 - 1) * Math.exp(-t * 10) * 0.45;
+          return (sub + rubble) * env;
+        });
+      }
+
+      case 'ice_freeze': {
+        return makeBuffer(0.48, (t) => {
+          const env = (1 - Math.exp(-t * 210)) * Math.exp(-t * 7.5);
+          const chime1 = Math.sin(2 * Math.PI * 1380 * t) * 0.4;
+          const chime2 = Math.sin(2 * Math.PI * 2070 * t) * 0.3;
+          const crackle = (Math.random() * 2 - 1) * Math.exp(-t * 18) * 0.35;
+          return (chime1 + chime2 + crackle) * env;
+        });
+      }
+
+      case 'ice_thaw': {
+        return makeBuffer(0.32, (t) => {
+          const env = (1 - Math.exp(-t * 180)) * Math.exp(-t * 11);
+          const f1 = Math.sin(2 * Math.PI * (720 + t * 900) * t) * 0.5;
+          const shatter = (Math.random() * 2 - 1) * Math.exp(-t * 22) * 0.38;
+          return (f1 + shatter) * env;
+        });
+      }
+
+      case 'fireball': {
+        return makeBuffer(0.38, (t) => {
+          const env = (1 - Math.exp(-t * 90)) * Math.exp(-t * 8.2);
+          const roar = (Math.random() * 2 - 1) * 0.52;
+          const low = Math.sin(2 * Math.PI * (140 - t * 140) * t) * 0.55;
+          return (roar + low) * env;
+        });
+      }
+
+      case 'shark_launch': {
+        return makeBuffer(0.36, (t) => {
+          const env = (1 - Math.exp(-t * 110)) * Math.exp(-t * 8.5);
+          const bubble = Math.sin(2 * Math.PI * (240 + Math.sin(t * 48) * 70 + t * 280) * t) * 0.45;
+          const rush = (Math.random() * 2 - 1) * Math.exp(-t * 11) * 0.35;
+          return (bubble + rush) * env;
+        });
+      }
+
+      case 'lightning': {
+        return makeBuffer(0.36, (t) => {
+          const env = Math.exp(-t * 13.5);
+          const snap = (Math.random() * 2 - 1) * 0.62;
+          const zap = Math.sin(2 * Math.PI * (920 * Math.exp(-t * 11) + 120) * t) * 0.48;
+          return (snap + zap) * env;
+        });
+      }
+
+      case 'hydra_split': {
+        return makeBuffer(0.42, (t) => {
+          const notes = [783.99, 1046.5, 1318.51];
+          let sum = 0;
+          for (let n = 0; n < notes.length; n++) {
+            const start = n * 0.036;
+            if (t >= start) {
+              const lt = t - start;
+              const env = (1 - Math.exp(-lt * 220)) * Math.exp(-lt * 10);
+              sum += Math.sin(2 * Math.PI * notes[n] * lt) * env * 0.34;
+            }
+          }
+          const crystal = (Math.random() * 2 - 1) * Math.exp(-t * 28) * 0.28;
+          return sum + crystal;
+        });
+      }
+
+      case 'tail_whip': {
+        return makeBuffer(0.34, (t) => {
+          const env = Math.sin(Math.min(1, t / 0.1) * (Math.PI / 2)) * Math.exp(-t * 9.5);
+          const sweep = Math.sin(2 * Math.PI * (340 - t * 480) * t) * 0.46;
+          const air = (Math.random() * 2 - 1) * 0.42;
+          return (sweep + air) * env;
+        });
+      }
     }
   }
 
@@ -926,14 +1712,62 @@ export class GameAudio {
     streak: number,
     side: 'left' | 'right' | 'boss' = 'right',
   ): void {
-    const ratio =
-      PENTATONIC_RATIOS[
-        Math.min(Math.max(0, streak - 1), PENTATONIC_RATIOS.length - 1)
-      ];
+    let ratio: number;
+    if (this.musicMode === 'boss') {
+      const track = BOSS_TRACKS[this.songVariant % BOSS_TRACKS.length];
+      const semitones =
+        SEMITONE_SHIFTS[
+          Math.floor(this.songVariant / BOSS_TRACKS.length) %
+            SEMITONE_SHIFTS.length
+        ];
+      const chord = track.stabs[this.currentStepBar % track.stabs.length];
+      const noteFreq = transposeFreq(
+        chord[Math.max(0, streak - 1) % chord.length],
+        semitones,
+      );
+      ratio = (noteFreq * 2) / 392.0;
+    } else if (this.musicMode === 'gameplay') {
+      const track = GAMEPLAY_TRACKS[this.songVariant % GAMEPLAY_TRACKS.length];
+      const semitones =
+        SEMITONE_SHIFTS[
+          Math.floor(this.songVariant / GAMEPLAY_TRACKS.length) %
+            SEMITONE_SHIFTS.length
+        ];
+      const chord = track.chords[this.currentStepBar % track.chords.length];
+      const noteFreq = transposeFreq(
+        chord[Math.max(0, streak - 1) % chord.length],
+        semitones,
+      );
+      ratio = noteFreq / 392.0;
+    } else {
+      ratio =
+        PENTATONIC_RATIOS[
+          Math.min(Math.max(0, streak - 1), PENTATONIC_RATIOS.length - 1)
+        ];
+    }
+
+    while (ratio < 0.78) ratio *= 2;
+    while (ratio > 1.78) ratio /= 2;
+
+    // Subtle micro-quantize onto the song's 8th-note subdivision (capped at 40ms so feel stays crisp)
+    let syncDelay = 0;
+    const elapsed = this.getSongElapsedTime();
+    if (elapsed !== null && elapsed >= 0) {
+      const stepSec = this.getSongBeatSec() / 2;
+      if (stepSec > 0) {
+        const rem = elapsed % stepSec;
+        const toNext = stepSec - rem;
+        if (toNext > 0 && toNext <= 0.04) {
+          syncDelay = toNext;
+        }
+      }
+    }
+
     this.playClip('match', {
       playbackRate: ratio,
       volume: 0.78,
       pan: side === 'left' ? -0.2 : side === 'right' ? 0.2 : 0,
+      delay: syncDelay,
     });
   }
 
@@ -992,6 +1826,10 @@ export class GameAudio {
     this.playClip('boss_rumble', { volume: 0.86 });
   }
 
+  public playBossRoar(): void {
+    this.playClip('boss_roar', { volume: 0.96 });
+  }
+
   public playBossStun(): void {
     this.playClip('boss_stun', { volume: 0.82 });
   }
@@ -1024,6 +1862,50 @@ export class GameAudio {
     this.playClip('mission_claim', { volume: 0.85 });
   }
 
+  public playJump(): void {
+    this.playClip('jump', { volume: 0.8 });
+  }
+
+  public playSlam(): void {
+    this.playClip('shockwave_slam', { volume: 0.92 });
+  }
+
+  public playFreeze(): void {
+    this.playClip('ice_freeze', { volume: 0.88 });
+  }
+
+  public playThaw(): void {
+    this.playClip('ice_thaw', { volume: 0.85 });
+  }
+
+  public playFireball(): void {
+    this.playClip('fireball', { volume: 0.84 });
+  }
+
+  public playShark(): void {
+    this.playClip('shark_launch', { volume: 0.82 });
+  }
+
+  public playLightning(): void {
+    this.playClip('lightning', { volume: 0.86 });
+  }
+
+  public playHydraSplit(): void {
+    this.playClip('hydra_split', { volume: 0.88 });
+  }
+
+  public playTailWhip(): void {
+    this.playClip('tail_whip', { volume: 0.86 });
+  }
+
+  public playShatter(): void {
+    this.playClip('boss_hit', { playbackRate: 1.4, volume: 0.92 });
+  }
+
+  public playError(): void {
+    this.playClip('hit', { playbackRate: 0.6, volume: 0.75 });
+  }
+
   public dispose(): void {
     if (this.schedulerTimer !== null) {
       clearInterval(this.schedulerTimer);
@@ -1040,6 +1922,7 @@ export class GameAudio {
       this.menuGain = null;
       this.gameplayGain = null;
       this.bossGain = null;
+      this.minigameGain = null;
       this.musicFilter = null;
     }
   }

@@ -167,3 +167,22 @@
 .animate-haptic-ring-2 {
   animation: hapticRingEcho 440ms cubic-bezier(0.12, 0.9, 0.2, 1) 45ms both;
 }
+
+@keyframes bossDamagePulse {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  30% {
+    transform: scale(1.09);
+    filter: brightness(1.7);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+.animate-boss-pulse {
+  animation: bossDamagePulse 350ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

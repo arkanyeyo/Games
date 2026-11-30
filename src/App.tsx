@@ -4,6 +4,7 @@ import { GameModals } from './components/GameModals';
 import { LevelMapModal } from './components/LevelMapModal';
 import {
   createInitialCompletedLevels,
+  createInitialCompletedMinigames,
   createInitialHighestLevels,
   generateDailyMissionsForDate,
   getLocalDateKey,
@@ -15,6 +16,7 @@ import {
   IslandId,
   MAX_HEARTS,
   PowerupType,
+  StoneAccessoryId,
   StoneSkinId,
 } from './game/types';
 
@@ -40,6 +42,7 @@ const INITIAL_HUD: HudSnapshot = {
   leftShape: 'square',
   rightShape: 'triangle',
   bossFacingShape: 'triangle',
+  activeShapes: ['triangle', 'square', 'circle', 'diamond'],
   nextShape: null,
   turnCount: 0,
   activeIsland: 'meadow',
@@ -49,15 +52,23 @@ const INITIAL_HUD: HudSnapshot = {
   completedIslands: [],
   highestLevelByIsland: createInitialHighestLevels(),
   completedLevelsByIsland: createInitialCompletedLevels(),
+  completedMinigamesByIsland: createInitialCompletedMinigames(),
   newlyUnlockedIsland: null,
   stageGoal: 8,
   equippedSkin: 'limestone',
   unlockedSkins: ['limestone'],
+  equippedAccessory: 'none',
+  unlockedAccessories: ['none'],
   powerupCounts: {
     shield: 2,
     doubleCoins: 2,
     slowTime: 2,
+    shatter: 1,
+    heartSurge: 1,
+    focusSurge: 1,
+    gemMagnet: 1,
   },
+  equippedPowerups: ['shield', 'doubleCoins', 'slowTime'],
   activePowerups: {
     shieldSec: 0,
     doubleCoinsSec: 0,
@@ -65,6 +76,7 @@ const INITIAL_HUD: HudSnapshot = {
   },
   dailyMissions: generateDailyMissionsForDate(INITIAL_DATE_KEY),
   dailyMissionsDate: INITIAL_DATE_KEY,
+  achievements: [],
   isBossLevel: false,
   bossName: null,
   bossHp: 0,
@@ -74,6 +86,18 @@ const INITIAL_HUD: HudSnapshot = {
   bossStunProgress: 0,
   bossBarrageProgress: 0,
   cutsceneProgress: 0,
+  isMinigame: false,
+  minigameNode: null,
+  minigameProgress: 0,
+  canJump: false,
+  canHoldShield: false,
+  isFrozen: false,
+  thawProgress: 0,
+  isControlsReversed: false,
+  isHoldingShield: false,
+  isUnderwaterBoss: false,
+  bossAlertText: null,
+  bossAlertTone: 'info',
 };
 
 export default function App() {
@@ -151,6 +175,11 @@ export default function App() {
     engineRef.current?.startGame();
   }, []);
 
+  const handleRestart = useCallback(() => {
+    setLevelMapOpen(false);
+    engineRef.current?.restartCurrentRun();
+  }, []);
+
   const handlePause = useCallback(() => {
     engineRef.current?.pauseGame();
   }, []);
@@ -176,6 +205,14 @@ export default function App() {
     [],
   );
 
+  const handleSelectMinigame = useCallback(
+    (islandId: IslandId, branchNode: 5 | 10) => {
+      setLevelMapOpen(false);
+      engineRef.current?.startMinigame(islandId, branchNode);
+    },
+    [],
+  );
+
   const handleBuyOrEquipSkin = useCallback((id: StoneSkinId) => {
     engineRef.current?.buyOrEquipSkin(id);
   }, []);
@@ -184,25 +221,37 @@ export default function App() {
     engineRef.current?.previewStoneSkin(id);
   }, []);
 
-  const handleActivatePowerup = useCallback((type: PowerupType) => {
-    engineRef.current?.activatePowerup(type);
+  const handleBuyOrEquipAccessory = useCallback((id: StoneAccessoryId) => {
+    engineRef.current?.buyOrEquipAccessory(id);
+  }, []);
+
+  const handlePreviewAccessory = useCallback((id: StoneAccessoryId | null) => {
+    engineRef.current?.previewStoneAccessory(id);
+  }, []);
+
+  const handleActivatePowerup = useCallback((typeOrSlot: number | PowerupType) => {
+    engineRef.current?.activatePowerup(typeOrSlot);
   }, []);
 
   const handleBuyPowerup = useCallback((type: PowerupType) => {
     engineRef.current?.buyPowerup(type);
   }, []);
 
+  const handleEquipPowerup = useCallback((type: PowerupType, slotIndex: 0 | 1 | 2) => {
+    engineRef.current?.equipPowerup(type, slotIndex);
+  }, []);
+
   const handleClaimDailyMission = useCallback((id: string) => {
     engineRef.current?.claimDailyMission(id);
+  }, []);
+
+  const handleClaimAchievement = useCallback((id: string) => {
+    engineRef.current?.claimAchievement(id);
   }, []);
 
   const handleNextLevel = useCallback(() => {
     setLevelMapOpen(false);
     engineRef.current?.startNextLevel();
-  }, []);
-
-  const handleSkipCutscene = useCallback(() => {
-    engineRef.current?.skipCutscene();
   }, []);
 
   const handleOpenLevelMap = useCallback(() => {
@@ -244,18 +293,19 @@ export default function App() {
       if (!engine) return;
       const phase = engine.getPhase();
 
-      if (phase === 'boss_cutscene') {
-        if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape') {
-          e.preventDefault();
-          engine.skipCutscene();
-        }
-      } else if (phase === 'playing') {
+      if (phase === 'playing') {
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
           e.preventDefault();
           triggerTurn('left');
         } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
           e.preventDefault();
           triggerTurn('right');
+        } else if (e.code === 'Space') {
+          e.preventDefault();
+          engine.handleSpaceAction();
+        } else if (e.code === 'KeyE') {
+          e.preventDefault();
+          engine.setHoldRepelShield(true);
         } else if (e.code === 'Digit1') {
           e.preventDefault();
           engine.activatePowerup('shield');
@@ -272,7 +322,7 @@ export default function App() {
       } else if (phase === 'gameover') {
         if (e.code === 'Enter' || e.code === 'Space') {
           e.preventDefault();
-          engine.startGame();
+          engine.restartCurrentRun();
         }
       } else if (phase === 'paused') {
         if (
@@ -287,8 +337,24 @@ export default function App() {
       }
     };
 
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'KeyE') {
+        engineRef.current?.setHoldRepelShield(false);
+      }
+    };
+
+    const onBlur = () => {
+      engineRef.current?.setHoldRepelShield(false);
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
   }, [levelMapOpen, triggerTurn]);
 
   // Zero-latency mobile & desktop pointer tap across left/right halves of the screen
@@ -329,22 +395,29 @@ export default function App() {
         ripples={ripples}
         onToggleMute={handleToggleMute}
         onPause={handlePause}
-        onSkipCutscene={handleSkipCutscene}
         onActivatePowerup={handleActivatePowerup}
+        onSpaceAction={() => engineRef.current?.handleSpaceAction()}
+        onHoldShieldChange={(holding) =>
+          engineRef.current?.setHoldRepelShield(holding)
+        }
       />
 
-      {/* Title, Shop, Missions, Pause, Victory, and Game Over overlays */}
+      {/* Title, Shop, Missions, Achievements, Pause, Victory, and Game Over overlays */}
       <GameModals
         hud={hud}
         onStart={handleStart}
         onResume={handleResume}
-        onRestart={handleStart}
+        onRestart={handleRestart}
         onMainMenu={handleMainMenu}
         onSetMode={handleSetMode}
         onBuyOrEquipSkin={handleBuyOrEquipSkin}
         onPreviewSkin={handlePreviewSkin}
+        onBuyOrEquipAccessory={handleBuyOrEquipAccessory}
+        onPreviewAccessory={handlePreviewAccessory}
         onBuyPowerup={handleBuyPowerup}
+        onEquipPowerup={handleEquipPowerup}
         onClaimDailyMission={handleClaimDailyMission}
+        onClaimAchievement={handleClaimAchievement}
         onNextLevel={handleNextLevel}
         onOpenLevelMap={handleOpenLevelMap}
       />
@@ -355,6 +428,7 @@ export default function App() {
         hud={hud}
         onClose={handleCloseLevelMap}
         onSelectLevel={handleSelectLevel}
+        onSelectMinigame={handleSelectMinigame}
       />
     </main>
   );

@@ -1,9 +1,11 @@
 import {
+  AchievementKind,
   DailyMission,
   DailyMissionKind,
   IslandId,
   LEVELS_PER_ISLAND,
   PowerupType,
+  StoneAccessoryId,
   StoneSkinId,
 } from './types';
 
@@ -128,6 +130,202 @@ export const STONE_SKINS: readonly StoneSkinSpec[] = [
     swatchSecondary: '#ca8a04',
     swatchAccent: '#38bdf8',
   },
+  {
+    id: 'marble',
+    name: 'Ivory Marble',
+    tagline: 'Olympian temple stone',
+    cost: 85,
+    albedoBase: '#e2e8f0',
+    albedoFleckLight: 'rgba(255, 255, 255, 0.3)',
+    albedoFleckDark: 'rgba(100, 116, 139, 0.18)',
+    fissureColor: 'rgba(71, 85, 105, 0.34)',
+    tintHex: 0xf1f5f9,
+    roughness: 0.28,
+    metalness: 0.12,
+    bumpScale: 0.018,
+    swatchPrimary: '#f8fafc',
+    swatchSecondary: '#cbd5e1',
+    swatchAccent: '#0ea5e9',
+  },
+  {
+    id: 'cobalt',
+    name: 'Deep Cobalt',
+    tagline: 'Starlight lapis lazuli',
+    cost: 160,
+    albedoBase: '#1d4ed8',
+    albedoFleckLight: 'rgba(147, 197, 253, 0.2)',
+    albedoFleckDark: 'rgba(23, 37, 84, 0.32)',
+    fissureColor: 'rgba(250, 204, 21, 0.32)',
+    tintHex: 0x3b82f6,
+    roughness: 0.3,
+    metalness: 0.25,
+    bumpScale: 0.028,
+    swatchPrimary: '#2563eb',
+    swatchSecondary: '#1e3a8a',
+    swatchAccent: '#fde047',
+  },
+  {
+    id: 'bronze',
+    name: 'Forged Bronze',
+    tagline: 'Clockwork citadel alloy',
+    cost: 260,
+    albedoBase: '#b45309',
+    albedoFleckLight: 'rgba(253, 186, 116, 0.22)',
+    albedoFleckDark: 'rgba(69, 26, 3, 0.28)',
+    fissureColor: 'rgba(251, 146, 60, 0.26)',
+    tintHex: 0xd97706,
+    roughness: 0.34,
+    metalness: 0.72,
+    bumpScale: 0.025,
+    swatchPrimary: '#d97706',
+    swatchSecondary: '#78350f',
+    swatchAccent: '#67e8f9',
+  },
+  {
+    id: 'ruby',
+    name: 'Crimson Ruby',
+    tagline: 'Molten garnet crystal',
+    cost: 380,
+    albedoBase: '#9f1239',
+    albedoFleckLight: 'rgba(253, 164, 175, 0.2)',
+    albedoFleckDark: 'rgba(76, 5, 25, 0.34)',
+    fissureColor: 'rgba(251, 113, 133, 0.42)',
+    tintHex: 0xf43f5e,
+    roughness: 0.2,
+    metalness: 0.32,
+    bumpScale: 0.024,
+    swatchPrimary: '#e11d48',
+    swatchSecondary: '#881337',
+    swatchAccent: '#fef08a',
+  },
+  {
+    id: 'glacier',
+    name: 'Glacier Ice',
+    tagline: 'Frosted aurora prism',
+    cost: 540,
+    albedoBase: '#0891b2',
+    albedoFleckLight: 'rgba(224, 242, 254, 0.3)',
+    albedoFleckDark: 'rgba(12, 74, 110, 0.26)',
+    fissureColor: 'rgba(186, 230, 253, 0.48)',
+    tintHex: 0x22d3ee,
+    roughness: 0.16,
+    metalness: 0.22,
+    bumpScale: 0.02,
+    swatchPrimary: '#22d3ee',
+    swatchSecondary: '#0e7490',
+    swatchAccent: '#ffffff',
+  },
+  {
+    id: 'neonite',
+    name: 'Prism Neonite',
+    tagline: 'Electric dubstep synthstone',
+    cost: 720,
+    albedoBase: '#18181b',
+    albedoFleckLight: 'rgba(236, 72, 153, 0.26)',
+    albedoFleckDark: 'rgba(9, 9, 11, 0.45)',
+    fissureColor: 'rgba(34, 211, 238, 0.68)',
+    tintHex: 0xc084fc,
+    roughness: 0.22,
+    metalness: 0.45,
+    bumpScale: 0.026,
+    swatchPrimary: '#ec4899',
+    swatchSecondary: '#1e1b4b',
+    swatchAccent: '#22d3ee',
+  },
+];
+
+export interface StoneAccessorySpec {
+  id: StoneAccessoryId;
+  name: string;
+  tagline: string;
+  cost: number;
+  swatchPrimary: string;
+  swatchSecondary: string;
+  swatchAccent: string;
+}
+
+export const STONE_ACCESSORIES: readonly StoneAccessorySpec[] = [
+  {
+    id: 'none',
+    name: 'No Crown',
+    tagline: 'Pure bare monolith capstone',
+    cost: 0,
+    swatchPrimary: '#475569',
+    swatchSecondary: '#1e293b',
+    swatchAccent: '#94a3b8',
+  },
+  {
+    id: 'sprout',
+    name: 'Lucky Sprout',
+    tagline: 'Fresh island leaf bud & dewdrop',
+    cost: 60,
+    swatchPrimary: '#22c55e',
+    swatchSecondary: '#15803d',
+    swatchAccent: '#bbf7d0',
+  },
+  {
+    id: 'duck',
+    name: 'Rubber Duck',
+    tagline: 'Squeaky golden bathtub guardian',
+    cost: 75,
+    swatchPrimary: '#facc15',
+    swatchSecondary: '#eab308',
+    swatchAccent: '#f97316',
+  },
+  {
+    id: 'tophat',
+    name: 'Top Hat',
+    tagline: 'Dapper obsidian felt & crimson band',
+    cost: 110,
+    swatchPrimary: '#1e293b',
+    swatchSecondary: '#020617',
+    swatchAccent: '#ef4444',
+  },
+  {
+    id: 'crystal',
+    name: 'Mana Crystal',
+    tagline: 'Faceted arcane prism cluster',
+    cost: 140,
+    swatchPrimary: '#22d3ee',
+    swatchSecondary: '#0284c7',
+    swatchAccent: '#e0f2fe',
+  },
+  {
+    id: 'viking',
+    name: 'Viking Helm',
+    tagline: 'Forged iron helm with twin horns',
+    cost: 180,
+    swatchPrimary: '#94a3b8',
+    swatchSecondary: '#475569',
+    swatchAccent: '#fef3c7',
+  },
+  {
+    id: 'wizard',
+    name: 'Wizard Hat',
+    tagline: 'Starlit indigo sorcerer spire',
+    cost: 210,
+    swatchPrimary: '#4f46e5',
+    swatchSecondary: '#1e1b4b',
+    swatchAccent: '#facc15',
+  },
+  {
+    id: 'crown',
+    name: 'Royal Crown',
+    tagline: 'Bejeweled golden sovereign diadem',
+    cost: 240,
+    swatchPrimary: '#facc15',
+    swatchSecondary: '#b45309',
+    swatchAccent: '#f43f5e',
+  },
+  {
+    id: 'halo',
+    name: 'Astral Halo',
+    tagline: 'Levitating ring & orbiting runes',
+    cost: 300,
+    swatchPrimary: '#fde047',
+    swatchSecondary: '#38bdf8',
+    swatchAccent: '#ffffff',
+  },
 ];
 
 export interface IslandBossSpec {
@@ -141,6 +339,8 @@ export interface IslandBossSpec {
   armorHex: number;
   coreHex: number;
   eyeHex: number;
+  dialog: string;
+  defeatDialog: string;
 }
 
 export interface IslandSpec {
@@ -202,12 +402,14 @@ export const ISLANDS: readonly IslandSpec[] = [
       subtitle: 'Guardian of Emerald Meadow',
       maxHp: 4,
       barrageCount: 4,
-      barrageSpeed: 2.35,
-      barrageInterval: 1.22,
+      barrageSpeed: 1.85,
+      barrageInterval: 1.38,
       bodyHex: 0x6b6356,
       armorHex: 0x4d7c0f,
       coreHex: 0x38bdf8,
       eyeHex: 0xfacc15,
+      dialog: 'Ancient stone bends to none. Face the roots of the sanctuary!',
+      defeatDialog: 'The meadow accepts your strength... pass through the gate.',
     },
   },
   {
@@ -237,15 +439,17 @@ export const ISLANDS: readonly IslandSpec[] = [
     swatchRock: '#7c5442',
     boss: {
       name: 'Amber Colossus',
-      subtitle: 'Sentinel of Amber Highlands',
+      subtitle: 'Shockwave Slammer · Press Space to Jump',
       maxHp: 5,
       barrageCount: 4,
-      barrageSpeed: 2.55,
-      barrageInterval: 1.15,
+      barrageSpeed: 1.98,
+      barrageInterval: 1.34,
       bodyHex: 0x7c5442,
       armorHex: 0xd97706,
       coreHex: 0xfb923c,
       eyeHex: 0xfef08a,
+      dialog: 'My fists shatter the cliffs! Leap if you dare survive my shockwave!',
+      defeatDialog: 'Even the mightiest cliffs bow to unbroken rhythm...',
     },
   },
   {
@@ -275,15 +479,17 @@ export const ISLANDS: readonly IslandSpec[] = [
     swatchRock: '#94a3b8',
     boss: {
       name: 'Blossom Warden',
-      subtitle: 'Ancient Idol of Sakura Shrine',
+      subtitle: 'Blooming Bud · Match the Revealed Shape',
       maxHp: 5,
       barrageCount: 5,
-      barrageSpeed: 2.7,
-      barrageInterval: 1.1,
+      barrageSpeed: 2.1,
+      barrageInterval: 1.3,
       bodyHex: 0x64748b,
       armorHex: 0xf472b6,
       coreHex: 0x38bdf8,
       eyeHex: 0xfbcfe8,
+      dialog: 'Watch the petals bloom—blink once and you will fall!',
+      defeatDialog: 'The shrine blossoms anew for its worthy victor.',
     },
   },
   {
@@ -313,15 +519,17 @@ export const ISLANDS: readonly IslandSpec[] = [
     swatchRock: '#475569',
     boss: {
       name: 'Glacier Behemoth',
-      subtitle: 'Frozen Titan of Frostpeak',
+      subtitle: 'Frost Titan · Mash Space to Thaw Ice',
       maxHp: 6,
       barrageCount: 5,
-      barrageSpeed: 2.85,
-      barrageInterval: 1.05,
+      barrageSpeed: 2.22,
+      barrageInterval: 1.26,
       bodyHex: 0x334155,
       armorHex: 0x38bdf8,
       coreHex: 0x7dd3fc,
       eyeHex: 0xe0f2fe,
+      dialog: 'Permafrost claims every trespasser! Freeze beneath my spire!',
+      defeatDialog: 'My frozen crown melts before your resolve...',
     },
   },
   {
@@ -351,15 +559,17 @@ export const ISLANDS: readonly IslandSpec[] = [
     swatchRock: '#ea580c',
     boss: {
       name: 'Caldera Overlord',
-      subtitle: 'Molten Titan of Caldera Forge',
+      subtitle: 'Mouth Fireballs · Align Circle or Lose 2 Hearts',
       maxHp: 6,
       barrageCount: 5,
-      barrageSpeed: 3.05,
-      barrageInterval: 1.0,
+      barrageSpeed: 2.34,
+      barrageInterval: 1.22,
       bodyHex: 0x1c1917,
       armorHex: 0xea580c,
       coreHex: 0x38bdf8,
       eyeHex: 0xf97316,
+      dialog: 'Drink the fire of the forge! Burn to ash, little stone!',
+      defeatDialog: 'The embers cool... the forge acknowledges you.',
     },
   },
   {
@@ -388,16 +598,18 @@ export const ISLANDS: readonly IslandSpec[] = [
     swatchGrass: '#2dd4bf',
     swatchRock: '#fde047',
     boss: {
-      name: 'Lagoon Leviathan',
-      subtitle: 'Tidal Guardian of Azure Atoll',
+      name: 'Leviathan',
+      subtitle: 'Abyssal Shark-Caller · Hold E to Repel',
       maxHp: 6,
       barrageCount: 5,
-      barrageSpeed: 3.15,
-      barrageInterval: 0.98,
-      bodyHex: 0x475569,
+      barrageSpeed: 2.45,
+      barrageInterval: 1.18,
+      bodyHex: 0x0f4c5c,
       armorHex: 0x14b8a6,
       coreHex: 0x22d3ee,
       eyeHex: 0xfef08a,
+      dialog: 'None command the abyss! My sharks will tear your shield apart!',
+      defeatDialog: 'The tide recedes. Sail beyond the reef, challenger.',
     },
   },
   {
@@ -426,16 +638,18 @@ export const ISLANDS: readonly IslandSpec[] = [
     swatchGrass: '#14b8a6',
     swatchRock: '#c084fc',
     boss: {
-      name: 'Spore Sovereign',
-      subtitle: 'Fungal Titan of Mycelium Grove',
+      name: 'Spore King',
+      subtitle: 'Cloud Veiler · Wait for Shapes to Reveal',
       maxHp: 6,
       barrageCount: 5,
-      barrageSpeed: 3.25,
-      barrageInterval: 0.96,
+      barrageSpeed: 2.56,
+      barrageInterval: 1.15,
       bodyHex: 0x4c3f5e,
       armorHex: 0xc084fc,
       coreHex: 0x2dd4bf,
       eyeHex: 0xf472b6,
+      dialog: 'Breathe the purple haze—how can you match what you cannot see?',
+      defeatDialog: 'The spores settle... the path ahead clears.',
     },
   },
   {
@@ -464,16 +678,18 @@ export const ISLANDS: readonly IslandSpec[] = [
     swatchGrass: '#fbbf24',
     swatchRock: '#b45309',
     boss: {
-      name: 'Sandstone Sphinx',
-      subtitle: 'Ancient Sentinel of Sunstone Dunes',
+      name: 'Desert Serpent',
+      subtitle: 'Tail-Whip Terror · Press Space to Jump',
       maxHp: 7,
       barrageCount: 5,
-      barrageSpeed: 3.35,
-      barrageInterval: 0.94,
+      barrageSpeed: 2.67,
+      barrageInterval: 1.12,
       bodyHex: 0xb45309,
       armorHex: 0xfacc15,
       coreHex: 0x06b6d4,
       eyeHex: 0xfef08a,
+      dialog: 'These dunes bury empires! Outrun my tail if you can!',
+      defeatDialog: 'The sands reclaim the fallen... journey onward.',
     },
   },
   {
@@ -502,16 +718,18 @@ export const ISLANDS: readonly IslandSpec[] = [
     swatchGrass: '#e0f2fe',
     swatchRock: '#f472b6',
     boss: {
-      name: 'Skyborne Seraph',
-      subtitle: 'Citadel Titan of Cloudhaven',
+      name: 'Storm Seraph',
+      subtitle: 'Lightning Striker · Electric Blocks Cost 2 Hearts',
       maxHp: 7,
       barrageCount: 6,
-      barrageSpeed: 3.45,
-      barrageInterval: 0.92,
+      barrageSpeed: 2.78,
+      barrageInterval: 1.09,
       bodyHex: 0xe2e8f0,
       armorHex: 0xf59e0b,
       coreHex: 0x38bdf8,
       eyeHex: 0xfde047,
+      dialog: "Feel heaven's judgment! One slip beneath my lightning ends you!",
+      defeatDialog: 'The storm parts... blue skies await beyond.',
     },
   },
   {
@@ -540,16 +758,18 @@ export const ISLANDS: readonly IslandSpec[] = [
     swatchGrass: '#22d3ee',
     swatchRock: '#ec4899',
     boss: {
-      name: 'Prism Monarch',
-      subtitle: 'Crystal Titan of Prism Caverns',
+      name: 'The Hydra',
+      subtitle: 'Crystal Splitter · Divides Into 3 Shapes',
       maxHp: 7,
       barrageCount: 6,
-      barrageSpeed: 3.55,
-      barrageInterval: 0.9,
+      barrageSpeed: 2.89,
+      barrageInterval: 1.06,
       bodyHex: 0x334155,
       armorHex: 0xec4899,
       coreHex: 0x22d3ee,
       eyeHex: 0xfef08a,
+      dialog: 'Strike one crystal and three shall rise in its place!',
+      defeatDialog: 'All three heads fall silent at last...',
     },
   },
   {
@@ -582,12 +802,14 @@ export const ISLANDS: readonly IslandSpec[] = [
       subtitle: 'God-Forged Titan of Olympus Reach',
       maxHp: 7,
       barrageCount: 6,
-      barrageSpeed: 3.65,
-      barrageInterval: 0.88,
+      barrageSpeed: 3.0,
+      barrageInterval: 1.03,
       bodyHex: 0xe2e8f0,
       armorHex: 0xfacc15,
       coreHex: 0x38bdf8,
       eyeHex: 0xfef08a,
+      dialog: 'Carved by gods to guard Olympus—prove your worth, mortal stone!',
+      defeatDialog: 'Truly divine precision... enter the upper halls.',
     },
   },
   {
@@ -620,12 +842,14 @@ export const ISLANDS: readonly IslandSpec[] = [
       subtitle: 'Maple Blade of Crimson Canopy',
       maxHp: 8,
       barrageCount: 6,
-      barrageSpeed: 3.75,
-      barrageInterval: 0.87,
+      barrageSpeed: 3.1,
+      barrageInterval: 1.0,
       bodyHex: 0x44403c,
       armorHex: 0xdc2626,
       coreHex: 0xfbbf24,
       eyeHex: 0xfef08a,
+      dialog: 'Steel flashes faster than the falling leaf! Guard yourself!',
+      defeatDialog: 'An honorable defeat... my blade bows to you.',
     },
   },
   {
@@ -658,12 +882,14 @@ export const ISLANDS: readonly IslandSpec[] = [
       subtitle: 'Beacon Titan of Tidal Haven',
       maxHp: 8,
       barrageCount: 6,
-      barrageSpeed: 3.85,
-      barrageInterval: 0.86,
+      barrageSpeed: 3.2,
+      barrageInterval: 0.97,
       bodyHex: 0x334155,
       armorHex: 0x0ea5e9,
       coreHex: 0xfef08a,
       eyeHex: 0x38bdf8,
+      dialog: 'The maelstrom spins all things—hold steady or drown in the wake!',
+      defeatDialog: 'Calm returns to the harbor. Weigh anchor!',
     },
   },
   {
@@ -696,12 +922,14 @@ export const ISLANDS: readonly IslandSpec[] = [
       subtitle: 'Gearwork Titan of Clockwork Citadel',
       maxHp: 8,
       barrageCount: 6,
-      barrageSpeed: 3.95,
-      barrageInterval: 0.85,
+      barrageSpeed: 3.3,
+      barrageInterval: 0.94,
       bodyHex: 0x44403c,
       armorHex: 0xd97706,
       coreHex: 0x38bdf8,
       eyeHex: 0xfef08a,
+      dialog: 'Every gear ticks to your ruin! Can you outlast time itself?',
+      defeatDialog: 'Clockwork... winding down... the final gate opens.',
     },
   },
   {
@@ -731,15 +959,17 @@ export const ISLANDS: readonly IslandSpec[] = [
     swatchRock: '#a3e635',
     boss: {
       name: 'Twilight Warden',
-      subtitle: 'Final Sovereign of Twilight Hollow',
+      subtitle: 'Final Sovereign · Combines Every Titan Attack',
       maxHp: 9,
       barrageCount: 7,
-      barrageSpeed: 4.1,
-      barrageInterval: 0.84,
+      barrageSpeed: 3.42,
+      barrageInterval: 0.9,
       bodyHex: 0x1e1b4b,
       armorHex: 0xa855f7,
       coreHex: 0xa3e635,
       eyeHex: 0x22d3ee,
+      dialog: "I wield every Titan's fury! Witness the end of your journey!",
+      defeatDialog: 'Impossible... the whole archipelago is yours, Master of Stone!',
     },
   },
 ];
@@ -766,8 +996,8 @@ export function getLevelSpec(
 
   const baseGoal = Math.min(44, 8 + islandIdx * 3);
   const targetScore = isBoss ? null : baseGoal + (clamped - 1) * 2;
-  const difficultyOffset = islandIdx * 2.4 + (clamped - 1) * 0.9;
-  const chestBonus = clamped === 5 ? 25 : clamped === 10 ? 50 : isBoss ? 100 : 0;
+  const difficultyOffset = islandIdx * 4.5 + (clamped - 1) * 1.0;
+  const chestBonus = isBoss ? 100 : 0;
 
   return {
     islandId: island.id,
@@ -782,6 +1012,10 @@ export function getLevelSpec(
 
 export function getSkinSpec(id: StoneSkinId): StoneSkinSpec {
   return STONE_SKINS.find((s) => s.id === id) ?? STONE_SKINS[0];
+}
+
+export function getAccessorySpec(id: StoneAccessoryId): StoneAccessorySpec {
+  return STONE_ACCESSORIES.find((a) => a.id === id) ?? STONE_ACCESSORIES[0];
 }
 
 export function getIslandSpec(id: IslandId): IslandSpec {
@@ -803,6 +1037,14 @@ export function createInitialHighestLevels(): Record<IslandId, number> {
 }
 
 export function createInitialCompletedLevels(): Record<IslandId, number[]> {
+  const map = {} as Record<IslandId, number[]>;
+  for (const isl of ISLANDS) {
+    map[isl.id] = [];
+  }
+  return map;
+}
+
+export function createInitialCompletedMinigames(): Record<IslandId, number[]> {
   const map = {} as Record<IslandId, number[]>;
   for (const isl of ISLANDS) {
     map[isl.id] = [];
@@ -834,12 +1076,12 @@ export const POWERUP_SPECS: readonly PowerupSpec[] = [
   },
   {
     id: 'doubleCoins',
-    name: '2x Coins',
-    shortLabel: '2x Coins',
-    description: 'Doubles every coin earned from matches and hits for 15s',
+    name: '2x Gems',
+    shortLabel: '2x Gems',
+    description: 'Doubles every gem earned from matches and hits for 15s',
     cost: 40,
     durationSec: 15,
-    accentHex: '#facc15',
+    accentHex: '#22d3ee',
     hotkey: '2',
   },
   {
@@ -851,6 +1093,46 @@ export const POWERUP_SPECS: readonly PowerupSpec[] = [
     durationSec: 10,
     accentHex: '#a78bfa',
     hotkey: '3',
+  },
+  {
+    id: 'shatter',
+    name: 'Shatter Blast',
+    shortLabel: 'Shatter',
+    description: 'Instantly destroys every incoming block currently in play',
+    cost: 45,
+    durationSec: 0,
+    accentHex: '#f43f5e',
+    hotkey: '4',
+  },
+  {
+    id: 'heartSurge',
+    name: 'Heart Surge',
+    shortLabel: 'Surge',
+    description: 'Instantly restores 1 shield heart to your monolith',
+    cost: 50,
+    durationSec: 0,
+    accentHex: '#10b981',
+    hotkey: '5',
+  },
+  {
+    id: 'focusSurge',
+    name: 'Focus Surge',
+    shortLabel: 'Focus',
+    description: 'Instantly boosts your active match streak by +5',
+    cost: 35,
+    durationSec: 0,
+    accentHex: '#facc15',
+    hotkey: '6',
+  },
+  {
+    id: 'gemMagnet',
+    name: 'Crystal Magnet',
+    shortLabel: 'Magnet',
+    description: 'Instantly harvests +25 bonus crystal gems',
+    cost: 45,
+    durationSec: 0,
+    accentHex: '#38bdf8',
+    hotkey: '7',
   },
 ];
 
@@ -890,15 +1172,15 @@ const COIN_MISSIONS: DailyMissionTemplate[] = [
   {
     id: 'run_50_coins',
     title: 'Treasure Hoarder',
-    description: 'Collect 50 coins in a single run',
+    description: 'Collect 50 gems in a single run',
     kind: 'run_coins',
     target: 50,
     rewardCoins: 75,
   },
   {
     id: 'run_30_coins',
-    title: 'Coin Rush',
-    description: 'Collect 30 coins in a single run',
+    title: 'Gem Rush',
+    description: 'Collect 30 gems in a single run',
     kind: 'run_coins',
     target: 30,
     rewardCoins: 45,
@@ -962,3 +1244,231 @@ export function generateDailyMissionsForDate(dateKey: string): DailyMission[] {
     claimed: false,
   }));
 }
+
+export interface AchievementTemplate {
+  id: string;
+  title: string;
+  description: string;
+  kind: AchievementKind;
+  target: number;
+  rewardCoins: number;
+}
+
+export const ACHIEVEMENTS: readonly AchievementTemplate[] = [
+  {
+    id: 'ach_first_steps',
+    title: 'Stone Apprentice',
+    description: 'Clear 5 progressive levels',
+    kind: 'clear_levels',
+    target: 5,
+    rewardCoins: 40,
+  },
+  {
+    id: 'ach_trailblazer',
+    title: 'Stone Trailblazer',
+    description: 'Clear 15 progressive levels',
+    kind: 'clear_levels',
+    target: 15,
+    rewardCoins: 75,
+  },
+  {
+    id: 'ach_island_explorer',
+    title: 'Realm Voyager',
+    description: 'Clear 30 progressive levels',
+    kind: 'clear_levels',
+    target: 30,
+    rewardCoins: 120,
+  },
+  {
+    id: 'ach_archipelago_sage',
+    title: 'Archipelago Sage',
+    description: 'Clear 100 progressive levels',
+    kind: 'clear_levels',
+    target: 100,
+    rewardCoins: 260,
+  },
+  {
+    id: 'ach_grand_architect',
+    title: 'Grand Stone Architect',
+    description: 'Clear all 225 progressive levels',
+    kind: 'clear_levels',
+    target: 225,
+    rewardCoins: 600,
+  },
+  {
+    id: 'ach_cartographer',
+    title: 'Sea Cartographer',
+    description: 'Unlock 4 different islands',
+    kind: 'unlock_islands',
+    target: 4,
+    rewardCoins: 90,
+  },
+  {
+    id: 'ach_horizon_seeker',
+    title: 'Horizon Seeker',
+    description: 'Unlock 9 different islands',
+    kind: 'unlock_islands',
+    target: 9,
+    rewardCoins: 200,
+  },
+  {
+    id: 'ach_world_walker',
+    title: 'Archipelago Sovereign',
+    description: 'Unlock all 15 islands',
+    kind: 'unlock_islands',
+    target: 15,
+    rewardCoins: 450,
+  },
+  {
+    id: 'ach_first_titan',
+    title: 'First Titan Down',
+    description: 'Defeat 1 Island Titan Boss',
+    kind: 'defeat_bosses',
+    target: 1,
+    rewardCoins: 70,
+  },
+  {
+    id: 'ach_titan_breaker',
+    title: 'Titan Vanquisher',
+    description: 'Defeat 3 Island Titan Bosses',
+    kind: 'defeat_bosses',
+    target: 3,
+    rewardCoins: 150,
+  },
+  {
+    id: 'ach_colossus_slayer',
+    title: 'Colossus Slayer',
+    description: 'Defeat 8 Island Titan Bosses',
+    kind: 'defeat_bosses',
+    target: 8,
+    rewardCoins: 300,
+  },
+  {
+    id: 'ach_godslayer',
+    title: 'Sovereign Crusher',
+    description: 'Defeat 15 Island Titan Bosses',
+    kind: 'defeat_bosses',
+    target: 15,
+    rewardCoins: 500,
+  },
+  {
+    id: 'ach_untouchable',
+    title: 'Untouchable Monolith',
+    description: 'Defeat any Titan Boss without taking damage',
+    kind: 'flawless_boss',
+    target: 1,
+    rewardCoins: 220,
+  },
+  {
+    id: 'ach_stone_master',
+    title: 'Precision Carver',
+    description: 'Align 100 incoming shapes',
+    kind: 'total_matches',
+    target: 100,
+    rewardCoins: 60,
+  },
+  {
+    id: 'ach_shape_virtuoso',
+    title: 'Geometric Virtuoso',
+    description: 'Align 500 incoming shapes',
+    kind: 'total_matches',
+    target: 500,
+    rewardCoins: 160,
+  },
+  {
+    id: 'ach_eternal_aligner',
+    title: 'Eternal Aligner',
+    description: 'Align 1,500 incoming shapes',
+    kind: 'total_matches',
+    target: 1500,
+    rewardCoins: 350,
+  },
+  {
+    id: 'ach_combo_king',
+    title: 'Unbroken Flow',
+    description: 'Reach a 15x match combo streak',
+    kind: 'max_streak',
+    target: 15,
+    rewardCoins: 80,
+  },
+  {
+    id: 'ach_hyper_streak',
+    title: 'Hyper Resonance',
+    description: 'Reach a 35x match combo streak',
+    kind: 'max_streak',
+    target: 35,
+    rewardCoins: 190,
+  },
+  {
+    id: 'ach_rhythm_rookie',
+    title: 'Neon Dancer',
+    description: 'Clear 1 Dubstep Rhythm stage',
+    kind: 'play_minigames',
+    target: 1,
+    rewardCoins: 65,
+  },
+  {
+    id: 'ach_dubstep_virtuoso',
+    title: 'Bassline Legend',
+    description: 'Clear 4 Dubstep Rhythm stages',
+    kind: 'play_minigames',
+    target: 4,
+    rewardCoins: 160,
+  },
+  {
+    id: 'ach_rave_monolith',
+    title: 'Synthwave Monarch',
+    description: 'Clear 10 Dubstep Rhythm stages',
+    kind: 'play_minigames',
+    target: 10,
+    rewardCoins: 320,
+  },
+  {
+    id: 'ach_skin_collector',
+    title: 'Relic Curator',
+    description: 'Unlock 4 different stone skins',
+    kind: 'unlock_skins',
+    target: 4,
+    rewardCoins: 90,
+  },
+  {
+    id: 'ach_master_smith',
+    title: 'Master Stonecutter',
+    description: 'Unlock all 12 stone skins',
+    kind: 'unlock_skins',
+    target: 12,
+    rewardCoins: 400,
+  },
+  {
+    id: 'ach_arcane_tactician',
+    title: 'Arcane Tactician',
+    description: 'Activate 15 powerups in battle',
+    kind: 'use_powerups',
+    target: 15,
+    rewardCoins: 110,
+  },
+  {
+    id: 'ach_endless_titan',
+    title: 'Endless Sentinel',
+    description: 'Score 100 points in Endless Mode',
+    kind: 'endless_score',
+    target: 100,
+    rewardCoins: 175,
+  },
+  {
+    id: 'ach_gem_tycoon',
+    title: 'Crystal Vault',
+    description: 'Earn 500 total gems',
+    kind: 'total_gems',
+    target: 500,
+    rewardCoins: 100,
+  },
+  {
+    id: 'ach_treasure_emperor',
+    title: 'Archipelago Treasury',
+    description: 'Earn 2,500 total gems',
+    kind: 'total_gems',
+    target: 2500,
+    rewardCoins: 300,
+  },
+];

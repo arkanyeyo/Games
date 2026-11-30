@@ -29,7 +29,7 @@ function appendShapeOutline(
       [h, offsetY + h],
       [-h, offsetY + h],
     ];
-  } else {
+  } else if (type === 'diamond') {
     const rx = radius * 0.82;
     const ry = radius * 1.15;
     pts = [
@@ -38,6 +38,156 @@ function appendShapeOutline(
       [0, offsetY - ry],
       [rx, offsetY],
     ];
+  } else if (type === 'pentagon' || type === 'hexagon' || type === 'octagon') {
+    const sides = type === 'pentagon' ? 5 : type === 'hexagon' ? 6 : 8;
+    const r =
+      type === 'pentagon'
+        ? radius * 1.06
+        : type === 'hexagon'
+          ? radius * 1.03
+          : radius * 1.0;
+    const startAngle = type === 'octagon' ? Math.PI / 8 : Math.PI / 2;
+    for (let i = 0; i < sides; i++) {
+      const a = startAngle + (i * Math.PI * 2) / sides;
+      pts.push([Math.cos(a) * r, offsetY + Math.sin(a) * r]);
+    }
+  } else if (type === 'star') {
+    const rOuter = radius * 1.12;
+    const rInner = radius * 0.48;
+    for (let i = 0; i < 10; i++) {
+      const a = Math.PI / 2 + (i * Math.PI) / 5;
+      const r = i % 2 === 0 ? rOuter : rInner;
+      pts.push([Math.cos(a) * r, offsetY + Math.sin(a) * r]);
+    }
+  } else if (type === 'cross') {
+    const w = radius * 0.34;
+    const L = radius * 0.96;
+    pts = [
+      [-w, offsetY + L],
+      [-w, offsetY + w],
+      [-L, offsetY + w],
+      [-L, offsetY - w],
+      [-w, offsetY - w],
+      [-w, offsetY - L],
+      [w, offsetY - L],
+      [w, offsetY - w],
+      [L, offsetY - w],
+      [L, offsetY + w],
+      [w, offsetY + w],
+      [w, offsetY + L],
+    ];
+  } else if (type === 'trapezoid') {
+    const topHalf = radius * 0.54;
+    const botHalf = radius * 0.98;
+    const h = radius * 0.72;
+    pts = [
+      [-topHalf, offsetY + h],
+      [-botHalf, offsetY - h],
+      [botHalf, offsetY - h],
+      [topHalf, offsetY + h],
+    ];
+  } else if (type === 'parallelogram') {
+    const halfW = radius * 0.56;
+    const skew = radius * 0.38;
+    const h = radius * 0.68;
+    pts = [
+      [-halfW + skew, offsetY + h],
+      [-halfW - skew, offsetY - h],
+      [halfW - skew, offsetY - h],
+      [halfW + skew, offsetY + h],
+    ];
+  } else if (type === 'kite') {
+    pts = [
+      [0, offsetY + radius * 1.04],
+      [-radius * 0.84, offsetY + radius * 0.24],
+      [0, offsetY - radius * 1.08],
+      [radius * 0.84, offsetY + radius * 0.24],
+    ];
+  } else if (type === 'chevron') {
+    pts = [
+      [0, offsetY + radius * 1.08],
+      [-radius * 0.94, offsetY - radius * 0.88],
+      [0, offsetY - radius * 0.34],
+      [radius * 0.94, offsetY - radius * 0.88],
+    ];
+  } else if (type === 'heart') {
+    const samples = 40;
+    const s = radius * 0.061;
+    for (let i = 0; i < samples; i++) {
+      const t = (i / samples) * Math.PI * 2;
+      const hx = 16 * Math.pow(Math.sin(t), 3);
+      const hy =
+        13 * Math.cos(t) -
+        5 * Math.cos(2 * t) -
+        2 * Math.cos(3 * t) -
+        Math.cos(4 * t) +
+        2.2;
+      pts.push([-hx * s, offsetY + hy * s]);
+    }
+  } else if (type === 'crescent') {
+    // Star-shaped crescent around (0, offsetY) so concentric rims/holes never cross
+    const cx1 = -0.04 * radius;
+    const r1 = 0.94 * radius;
+    const cx2 = 0.72 * radius;
+    const r2 = 0.64 * radius;
+    const xInt = 0.6518 * radius;
+    const yInt = 0.6364 * radius;
+    const a1Start = Math.atan2(yInt, xInt - cx1);
+    const a1End = Math.PI * 2 - a1Start;
+    const outerSegs = 24;
+    for (let i = 0; i <= outerSegs; i++) {
+      const a = a1Start + ((a1End - a1Start) * i) / outerSegs;
+      pts.push([cx1 + Math.cos(a) * r1, offsetY + Math.sin(a) * r1]);
+    }
+    const a2Start = Math.atan2(-yInt, xInt - cx2);
+    const a2End = -Math.PI * 2 + Math.atan2(yInt, xInt - cx2);
+    const innerSegs = 18;
+    for (let i = 1; i < innerSegs; i++) {
+      const a = a2Start + ((a2End - a2Start) * i) / innerSegs;
+      pts.push([cx2 + Math.cos(a) * r2, offsetY + Math.sin(a) * r2]);
+    }
+  } else if (type === 'leaf') {
+    const h = radius * 1.06;
+    const w = radius * 0.72;
+    const segs = 18;
+    for (let i = 0; i < segs; i++) {
+      const t = i / segs;
+      const y = h * (1 - 2 * t);
+      const x = -w * Math.sin(t * Math.PI);
+      pts.push([x, offsetY + y]);
+    }
+    for (let i = 0; i < segs; i++) {
+      const t = i / segs;
+      const y = h * (-1 + 2 * t);
+      const x = w * Math.sin(t * Math.PI);
+      pts.push([x, offsetY + y]);
+    }
+  } else if (type === 'clover') {
+    const samples = 48;
+    for (let i = 0; i < samples; i++) {
+      const a = (i / samples) * Math.PI * 2;
+      const r = radius * (0.74 + 0.28 * Math.cos(4 * a));
+      pts.push([Math.cos(a) * r, offsetY + Math.sin(a) * r]);
+    }
+  } else if (type === 'droplet') {
+    const samples = 36;
+    for (let i = 0; i < samples; i++) {
+      const t = (i / samples) * Math.PI * 2;
+      const x =
+        -0.96 * radius * Math.sin(t) * Math.pow(Math.sin(t / 2), 0.72);
+      const y = radius * (0.98 * Math.cos(t) + 0.06);
+      pts.push([x, offsetY + y]);
+    }
+  } else {
+    // 'blob' (organic coral silhouette)
+    const samples = 48;
+    for (let i = 0; i < samples; i++) {
+      const a = (i / samples) * Math.PI * 2;
+      const r =
+        radius *
+        (0.8 + 0.2 * Math.sin(3 * a + 0.4) + 0.09 * Math.cos(2 * a));
+      pts.push([Math.cos(a) * r, offsetY + Math.sin(a) * r]);
+    }
   }
 
   const ordered = clockwise ? [...pts].reverse() : pts;

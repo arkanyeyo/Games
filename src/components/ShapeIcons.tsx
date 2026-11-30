@@ -4,7 +4,7 @@ import { SHAPE_SPECS, ShapeType } from '../game/types';
 export const StonegateTitleLockup: React.FC = () => (
   <svg
     viewBox="0 0 340 76"
-    className="w-64 sm:w-80 h-auto select-none drop-shadow-[0_3px_10px_rgba(12,74,110,0.45)]"
+    className="w-48 sm:w-80 h-auto select-none drop-shadow-[0_3px_10px_rgba(12,74,110,0.45)]"
     role="img"
     aria-label="Stonegate"
   >
@@ -76,6 +76,14 @@ export const ShapeGlyph: React.FC<{
   className?: string;
 }> = ({ type, size = 18, className = '' }) => {
   const color = SHAPE_SPECS[type].hex;
+  const strokeProps = {
+    fill: 'none',
+    stroke: color,
+    strokeWidth: 2.4,
+    strokeLinejoin: 'round' as const,
+    strokeLinecap: 'round' as const,
+  };
+
   return (
     <svg
       width={size}
@@ -85,43 +93,92 @@ export const ShapeGlyph: React.FC<{
       aria-hidden="true"
     >
       {type === 'triangle' && (
-        <polygon
-          points="12,3.5 21,19.5 3,19.5"
-          fill="none"
-          stroke={color}
-          strokeWidth="2.6"
-          strokeLinejoin="round"
-        />
+        <polygon points="12,3.5 21,19.5 3,19.5" {...strokeProps} />
       )}
       {type === 'square' && (
-        <rect
-          x="4.5"
-          y="4.5"
-          width="15"
-          height="15"
-          rx="1.5"
-          fill="none"
-          stroke={color}
-          strokeWidth="2.6"
-        />
+        <rect x="4.5" y="4.5" width="15" height="15" rx="1.5" {...strokeProps} />
       )}
-      {type === 'circle' && (
-        <circle
-          cx="12"
-          cy="12"
-          r="7.8"
-          fill="none"
-          stroke={color}
-          strokeWidth="2.6"
-        />
-      )}
+      {type === 'circle' && <circle cx="12" cy="12" r="7.8" {...strokeProps} />}
       {type === 'diamond' && (
+        <polygon points="12,2.8 19.5,12 12,21.2 4.5,12" {...strokeProps} />
+      )}
+      {type === 'pentagon' && (
         <polygon
-          points="12,2.8 19.5,12 12,21.2 4.5,12"
-          fill="none"
-          stroke={color}
-          strokeWidth="2.6"
-          strokeLinejoin="round"
+          points="12,3 20.6,9.2 17.3,19.3 6.7,19.3 3.4,9.2"
+          {...strokeProps}
+        />
+      )}
+      {type === 'hexagon' && (
+        <polygon
+          points="12,3 19.8,7.5 19.8,16.5 12,21 4.2,16.5 4.2,7.5"
+          {...strokeProps}
+        />
+      )}
+      {type === 'octagon' && (
+        <polygon
+          points="8.7,3.2 15.3,3.2 20.8,8.7 20.8,15.3 15.3,20.8 8.7,20.8 3.2,15.3 3.2,8.7"
+          {...strokeProps}
+        />
+      )}
+      {type === 'star' && (
+        <polygon
+          points="12,2.8 14.8,8.6 21.2,9.5 16.6,14 17.7,20.4 12,17.4 6.3,20.4 7.4,14 2.8,9.5 9.2,8.6"
+          {...strokeProps}
+        />
+      )}
+      {type === 'cross' && (
+        <polygon
+          points="9,3.5 15,3.5 15,9 20.5,9 20.5,15 15,15 15,20.5 9,20.5 9,15 3.5,15 3.5,9 9,9"
+          {...strokeProps}
+        />
+      )}
+      {type === 'trapezoid' && (
+        <polygon points="7,6 17,6 21,18 3,18" {...strokeProps} />
+      )}
+      {type === 'parallelogram' && (
+        <polygon points="7.5,6 20.5,6 16.5,18 3.5,18" {...strokeProps} />
+      )}
+      {type === 'kite' && (
+        <polygon points="12,3 19.5,9.5 12,21.5 4.5,9.5" {...strokeProps} />
+      )}
+      {type === 'chevron' && (
+        <polygon points="12,3.5 20.5,19.5 12,15 3.5,19.5" {...strokeProps} />
+      )}
+      {type === 'heart' && (
+        <path
+          d="M12 20.4C12 20.4 4 14.8 4 9.2C4 6.4 6.2 4.4 8.7 4.4C10.3 4.4 11.4 5.3 12 6.5C12.6 5.3 13.7 4.4 15.3 4.4C17.8 4.4 20 6.4 20 9.2C20 14.8 12 20.4 12 20.4Z"
+          {...strokeProps}
+        />
+      )}
+      {type === 'crescent' && (
+        <path
+          d="M17.5 6.4A8.2 8.2 0 1 0 17.5 17.6A6 6 0 0 1 17.5 6.4Z"
+          {...strokeProps}
+        />
+      )}
+      {type === 'leaf' && (
+        <path
+          d="M12 3C16.8 6.4 18.2 12 12 21C5.8 12 7.2 6.4 12 3Z"
+          {...strokeProps}
+        />
+      )}
+      {type === 'clover' && (
+        <path
+          d="M12 4.2C14.2 4.2 15.2 6.4 14 8.5C16.1 7.3 18.3 8.3 18.3 10.5C18.3 12.7 16.1 13.7 14 12.5C15.2 14.6 14.2 16.8 12 16.8C9.8 16.8 8.8 14.6 10 12.5C7.9 13.7 5.7 12.7 5.7 10.5C5.7 8.3 7.9 7.3 10 8.5C8.8 6.4 9.8 4.2 12 4.2Z"
+          transform="translate(0, 1.5)"
+          {...strokeProps}
+        />
+      )}
+      {type === 'droplet' && (
+        <path
+          d="M12 3.2C12 3.2 18.5 10.6 18.5 14.8A6.5 6.5 0 0 1 5.5 14.8C5.5 10.6 12 3.2 12 3.2Z"
+          {...strokeProps}
+        />
+      )}
+      {type === 'blob' && (
+        <path
+          d="M12 3.6C15.8 3.6 18.4 6.2 19.6 9.4C20.8 12.6 19.2 16.8 15.8 18.6C12.4 20.4 7.6 19.8 5.4 16.6C3.2 13.4 4.4 8.4 7.2 5.8C8.8 4.3 10.2 3.6 12 3.6Z"
+          {...strokeProps}
         />
       )}
     </svg>
@@ -139,20 +196,30 @@ export const GemCoinIcon: React.FC<{ size?: number; className?: string }> = ({
     className={className}
     aria-hidden="true"
   >
-    <circle
-      cx="12"
-      cy="12"
-      r="10"
-      fill="#F59E0B"
-      stroke="#FEF08A"
-      strokeWidth="1.8"
+    <polygon
+      points="7,3.5 17,3.5 21.5,9.5 12,21 2.5,9.5"
+      fill="#0EA5E9"
+      stroke="#BAE6FD"
+      strokeWidth="1.6"
+      strokeLinejoin="round"
     />
     <polygon
-      points="12,5.5 16.5,12 12,18.5 7.5,12"
+      points="7,3.5 17,3.5 15,9.5 9,9.5"
+      fill="#7DD3FC"
+    />
+    <polygon
+      points="9,9.5 15,9.5 12,21"
       fill="#38BDF8"
-      stroke="#FFFFFF"
+    />
+    <polygon
+      points="2.5,9.5 9,9.5 12,21"
+      fill="#0284C7"
+    />
+    <polyline
+      points="2.5,9.5 21.5,9.5"
+      fill="none"
+      stroke="#E0F2FE"
       strokeWidth="1.2"
-      strokeLinejoin="round"
     />
   </svg>
 );

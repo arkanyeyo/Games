@@ -44,19 +44,43 @@ export function createStoneAlbedoTexture(
 
   // Chiseled stone fissures / veins
   ctx.strokeStyle = skin.fissureColor;
-  ctx.lineWidth = skin.id === 'gold' || skin.id === 'jade' ? 1.8 : 1.4;
-  for (let i = 0; i < 14; i++) {
+  ctx.lineWidth =
+    skin.id === 'gold' ||
+    skin.id === 'jade' ||
+    skin.id === 'neonite' ||
+    skin.id === 'marble'
+      ? 2.1
+      : 1.4;
+  const veinCount = skin.id === 'marble' || skin.id === 'neonite' ? 22 : 14;
+  for (let i = 0; i < veinCount; i++) {
     let cx = rand() * size;
     let cy = rand() * size;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    const steps = 4 + Math.floor(rand() * 4);
+    const steps = 4 + Math.floor(rand() * 5);
     for (let s = 0; s < steps; s++) {
-      cx += (rand() - 0.5) * 52;
-      cy += (rand() - 0.5) * 52;
+      cx += (rand() - 0.5) * (skin.id === 'marble' ? 76 : 52);
+      cy += (rand() - 0.5) * (skin.id === 'marble' ? 76 : 52);
       ctx.lineTo(cx, cy);
     }
     ctx.stroke();
+  }
+
+  if (skin.id === 'neonite') {
+    ctx.strokeStyle = 'rgba(236, 72, 153, 0.52)';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 12; i++) {
+      let cx = rand() * size;
+      let cy = rand() * size;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      for (let s = 0; s < 4; s++) {
+        cx += (rand() - 0.5) * 60;
+        cy += (rand() - 0.5) * 60;
+        ctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
+    }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -161,6 +185,55 @@ export function createGrassTurfTexture(
   return tex;
 }
 
+export function createNeonTurfTexture(
+  maxAnisotropy: number,
+): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createRadialGradient(
+    size * 0.5,
+    size * 0.5,
+    24,
+    size * 0.5,
+    size * 0.5,
+    size * 0.65,
+  );
+  grad.addColorStop(0, '#31105e');
+  grad.addColorStop(0.65, '#1e0b3b');
+  grad.addColorStop(1, '#09061a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.38)';
+  ctx.lineWidth = 2;
+  const step = 32;
+  for (let i = 0; i <= size; i += step) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, size);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(size, i);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(236, 72, 153, 0.55)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(8, 8, size - 16, size - 16);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createSkyBackdropTexture(
   island: IslandSpec = ISLANDS[0],
 ): THREE.CanvasTexture {
@@ -176,6 +249,30 @@ export function createSkyBackdropTexture(
   grad.addColorStop(0.35, island.skyStops[1]);
   grad.addColorStop(0.7, island.skyStops[2]);
   grad.addColorStop(1, island.skyStops[3]);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createNeonBackdropTexture(
+  stops: [string, string, string, string],
+): THREE.CanvasTexture {
+  const width = 32;
+  const height = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, height);
+  grad.addColorStop(0, stops[0]);
+  grad.addColorStop(0.35, stops[1]);
+  grad.addColorStop(0.72, stops[2]);
+  grad.addColorStop(1, stops[3]);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
