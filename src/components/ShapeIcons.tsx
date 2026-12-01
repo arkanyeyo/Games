@@ -3,41 +3,75 @@ import { SHAPE_SPECS, ShapeType } from '../game/types';
 
 export const StonegateTitleLockup: React.FC = () => (
   <svg
-    viewBox="0 0 340 76"
-    className="w-48 sm:w-80 h-auto select-none drop-shadow-[0_3px_10px_rgba(12,74,110,0.45)]"
+    viewBox="0 0 368 84"
+    className="w-52 sm:w-88 h-auto select-none drop-shadow-[0_6px_18px_rgba(2,6,23,0.75)]"
     role="img"
     aria-label="Stonegate"
   >
-    {/* Tapered monolith emblem */}
-    <g transform="translate(36, 38)">
+    <defs>
+      <linearGradient id="sgMonolithBody" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#A8A29E" />
+        <stop offset="52%" stopColor="#78716C" />
+        <stop offset="100%" stopColor="#44403C" />
+      </linearGradient>
+      <linearGradient id="sgMonolithBevel" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor="#F5F5F4" stopOpacity="0.65" />
+        <stop offset="100%" stopColor="#1C1917" stopOpacity="0.4" />
+      </linearGradient>
+      <linearGradient id="sgWordmarkGold" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor="#FFFFFF" />
+        <stop offset="58%" stopColor="#F1F5F9" />
+        <stop offset="100%" stopColor="#FDE68A" />
+      </linearGradient>
+      <linearGradient id="sgTrimRule" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stopColor="#38BDF8" stopOpacity="0" />
+        <stop offset="35%" stopColor="#38BDF8" stopOpacity="0.9" />
+        <stop offset="65%" stopColor="#FBBF24" stopOpacity="0.95" />
+        <stop offset="100%" stopColor="#FBBF24" stopOpacity="0" />
+      </linearGradient>
+    </defs>
+
+    {/* Tapered carved monolith emblem with bevel facet */}
+    <g transform="translate(38, 42)">
       <polygon
-        points="-16,-24 16,-24 23,24 -23,24"
-        fill="#78716C"
+        points="-19,-28 19,-28 27,28 -27,28"
+        fill="url(#sgMonolithBody)"
         stroke="#0F172A"
-        strokeWidth="2.4"
+        strokeWidth="2.8"
         strokeLinejoin="round"
       />
-      <polygon points="0,-16 -5,-6 5,-6" fill="#F59E0B" />
-      <rect x="-12" y="2" width="9" height="9" fill="#22C55E" />
-      <circle cx="8" cy="6.5" r="4.8" fill="#06B6D4" />
-      <polygon points="0,12 4.5,17 0,22 -4.5,17" fill="#EF4444" />
+      <polygon
+        points="-17,-25 17,-25 23,25 -23,25"
+        fill="none"
+        stroke="url(#sgMonolithBevel)"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <polygon points="0,-18 -6,-7 6,-7" fill="#F59E0B" stroke="#FEF3C7" strokeWidth="0.9" />
+      <rect x="-14" y="1" width="10" height="10" rx="1" fill="#22C55E" stroke="#DCFCE7" strokeWidth="0.9" />
+      <circle cx="9" cy="6" r="5.2" fill="#06B6D4" stroke="#CFFAFE" strokeWidth="0.9" />
+      <polygon points="0,13 5,18.5 0,24 -5,18.5" fill="#EF4444" stroke="#FECACA" strokeWidth="0.9" />
     </g>
 
-    {/* Wordmark */}
+    {/* Metallic carved wordmark */}
     <text
-      x="76"
-      y="48"
-      fill="#FFFFFF"
-      stroke="#0C4A6E"
-      strokeWidth="3.5"
+      x="82"
+      y="50"
+      fill="url(#sgWordmarkGold)"
+      stroke="#0B1324"
+      strokeWidth="5"
       paintOrder="stroke"
       fontFamily="Outfit, sans-serif"
       fontWeight="800"
-      fontSize="36"
-      letterSpacing="2"
+      fontSize="38"
+      letterSpacing="2.4"
     >
       STONEGATE
     </text>
+
+    {/* Subtle luminous underline rune rule */}
+    <rect x="84" y="59" width="262" height="2.4" rx="1.2" fill="url(#sgTrimRule)" />
+    <polygon points="215,56.5 219,60.2 215,63.9 211,60.2" fill="#FEF08A" />
   </svg>
 );
 
@@ -49,23 +83,34 @@ export const ShieldHeartIcon: React.FC<{ active: boolean; compact?: boolean }> =
     viewBox="0 0 24 24"
     className={`${
       compact ? 'w-4 h-4 sm:w-5 sm:h-5' : 'w-5 h-5 sm:w-6 sm:h-6'
-    } transition-transform duration-150 drop-shadow-[0_2px_4px_rgba(15,23,42,0.35)] ${
-      active ? 'scale-100' : 'scale-90 opacity-35'
+    } transition-transform duration-150 drop-shadow-[0_2px_6px_rgba(2,6,23,0.6)] ${
+      active ? 'scale-100' : 'scale-90 opacity-40'
     }`}
     aria-hidden="true"
   >
     <path
-      d="M12 2.5L4.5 5.8v5.7c0 4.8 3.2 9.1 7.5 10.5 4.3-1.4 7.5-5.7 7.5-10.5V5.8L12 2.5z"
-      fill={active ? '#F59E0B' : '#1E293B'}
-      stroke={active ? '#FFFFFF' : '#475569'}
-      strokeWidth="1.8"
+      d="M12 2.4L4.2 5.8v5.8c0 4.9 3.3 9.3 7.8 10.8 4.5-1.5 7.8-5.9 7.8-10.8V5.8L12 2.4z"
+      fill={active ? '#F59E0B' : '#0F172A'}
+      stroke={active ? '#FEF3C7' : '#475569'}
+      strokeWidth="1.7"
       strokeLinejoin="round"
     />
     {active && (
-      <polygon
-        points="12,7.2 15.2,11.5 12,15.8 8.8,11.5"
-        fill="#FEF3C7"
-      />
+      <>
+        <path
+          d="M12 2.4L4.2 5.8v5.8c0 4.9 3.3 9.3 7.8 10.8V2.4z"
+          fill="#FBBF24"
+          opacity="0.42"
+        />
+        <polygon
+          points="12,6.8 15.6,11.4 12,16 8.4,11.4"
+          fill="#FFFBEB"
+        />
+        <polygon
+          points="12,6.8 15.6,11.4 12,11.4"
+          fill="#FEF08A"
+        />
+      </>
     )}
   </svg>
 );
@@ -193,19 +238,19 @@ export const GemCoinIcon: React.FC<{ size?: number; className?: string }> = ({
     width={size}
     height={size}
     viewBox="0 0 24 24"
-    className={className}
+    className={`drop-shadow-[0_1px_4px_rgba(14,165,233,0.55)] ${className}`}
     aria-hidden="true"
   >
     <polygon
       points="7,3.5 17,3.5 21.5,9.5 12,21 2.5,9.5"
       fill="#0EA5E9"
-      stroke="#BAE6FD"
+      stroke="#E0F2FE"
       strokeWidth="1.6"
       strokeLinejoin="round"
     />
     <polygon
       points="7,3.5 17,3.5 15,9.5 9,9.5"
-      fill="#7DD3FC"
+      fill="#BAE6FD"
     />
     <polygon
       points="9,9.5 15,9.5 12,21"
@@ -215,12 +260,17 @@ export const GemCoinIcon: React.FC<{ size?: number; className?: string }> = ({
       points="2.5,9.5 9,9.5 12,21"
       fill="#0284C7"
     />
+    <polygon
+      points="7,3.5 9,9.5 2.5,9.5"
+      fill="#7DD3FC"
+    />
     <polyline
       points="2.5,9.5 21.5,9.5"
       fill="none"
-      stroke="#E0F2FE"
+      stroke="#F0F9FF"
       strokeWidth="1.2"
     />
   </svg>
 );
+
 

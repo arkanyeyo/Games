@@ -9,6 +9,7 @@ import {
   generateDailyMissionsForDate,
   getLocalDateKey,
 } from './game/catalog';
+import { GameSettings, loadSettings } from './game/settings';
 import { StonegateEngine } from './game/StonegateEngine';
 import {
   GameMode,
@@ -95,9 +96,12 @@ const INITIAL_HUD: HudSnapshot = {
   thawProgress: 0,
   isControlsReversed: false,
   isHoldingShield: false,
+  sharkParryAlert: false,
   isUnderwaterBoss: false,
   bossAlertText: null,
   bossAlertTone: 'info',
+  settings: loadSettings(),
+  damagePulseSeq: 0,
 };
 
 export default function App() {
@@ -110,6 +114,7 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [muted, setMuted] = useState(false);
   const [levelMapOpen, setLevelMapOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [tapSide, setTapSide] = useState<{
     side: 'left' | 'right';
     seq: number;
@@ -142,11 +147,6 @@ export default function App() {
       (x, y, color, multiplier, isTierUp) => {
         const scale = 1 + (multiplier - 1) * 0.22 + (isTierUp ? 0.3 : 0);
         spawnRipple(x, y, color, scale);
-        try {
-          navigator.vibrate?.(isTierUp ? [12, 24, 18] : 8);
-        } catch {
-          // Ignore unsupported vibration environments
-        }
       },
     );
     engineRef.current = engine;
@@ -262,6 +262,22 @@ export default function App() {
     setLevelMapOpen(false);
   }, []);
 
+  const handleOpenSettings = useCallback(() => {
+    const engine = engineRef.current;
+    if (engine && engine.getPhase() === 'playing') {
+      engine.pauseGame();
+    }
+    setSettingsOpen(true);
+  }, []);
+
+  const handleCloseSettings = useCallback(() => {
+    setSettingsOpen(false);
+  }, []);
+
+  const handleUpdateSettings = useCallback((patch: Partial<GameSettings>) => {
+    engineRef.current?.updateSettings(patch);
+  }, []);
+
   const handleToggleMute = useCallback(() => {
     setMuted((prev) => {
       const next = !prev;
@@ -281,6 +297,13 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
+      if (settingsOpen) {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          setSettingsOpen(false);
+        }
+        return;
+      }
       if (levelMapOpen) {
         if (e.code === 'Escape') {
           e.preventDefault();
@@ -305,16 +328,16 @@ export default function App() {
           engine.handleSpaceAction();
         } else if (e.code === 'KeyE') {
           e.preventDefault();
-          engine.setHoldRepelShield(true);
+          engine.triggerRepelParry();
         } else if (e.code === 'Digit1') {
           e.preventDefault();
-          engine.activatePowerup('shield');
+          engine.activatePowerup(0);
         } else if (e.code === 'Digit2') {
           e.preventDefault();
-          engine.activatePowerup('doubleCoins');
+          engine.activatePowerup(1);
         } else if (e.code === 'Digit3') {
           e.preventDefault();
-          engine.activatePowerup('slowTime');
+          engine.activatePowerup(2);
         } else if (e.code === 'Escape' || e.code === 'KeyP') {
           e.preventDefault();
           engine.pauseGame();
@@ -337,30 +360,16 @@ export default function App() {
       }
     };
 
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'KeyE') {
-        engineRef.current?.setHoldRepelShield(false);
-      }
-    };
-
-    const onBlur = () => {
-      engineRef.current?.setHoldRepelShield(false);
-    };
-
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onBlur);
     };
-  }, [levelMapOpen, triggerTurn]);
+  }, [levelMapOpen, settingsOpen, triggerTurn]);
 
   // Zero-latency mobile & desktop pointer tap across left/right halves of the screen
   const handleViewportPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (levelMapOpen) return;
+      if (levelMapOpen || settingsOpen) return;
       const engine = engineRef.current;
       if (!engine) return;
       engine.audio.unlock();
@@ -372,7 +381,7 @@ export default function App() {
       const side: 'left' | 'right' = e.clientX < width / 2 ? 'left' : 'right';
       triggerTurn(side);
     },
-    [levelMapOpen, triggerTurn],
+    [levelMapOpen, settingsOpen, triggerTurn],
   );
 
   return (
@@ -394,17 +403,18 @@ export default function App() {
         tapSide={tapSide}
         ripples={ripples}
         onToggleMute={handleToggleMute}
+        onOpenSettings={handleOpenSettings}
         onPause={handlePause}
         onActivatePowerup={handleActivatePowerup}
         onSpaceAction={() => engineRef.current?.handleSpaceAction()}
-        onHoldShieldChange={(holding) =>
-          engineRef.current?.setHoldRepelShield(holding)
-        }
+        onRepelParry={() => engineRef.current?.triggerRepelParry()}
       />
 
-      {/* Title, Shop, Missions, Achievements, Pause, Victory, and Game Over overlays */}
+      {/* Title, Shop, Missions, Achievements, Settings, Pause, Victory, and Game Over overlays */}
       <GameModals
         hud={hud}
+        settingsOpen={settingsOpen}
+        onCloseSettings={handleCloseSettings}
         onStart={handleStart}
         onResume={handleResume}
         onRestart={handleRestart}
@@ -420,6 +430,7 @@ export default function App() {
         onClaimAchievement={handleClaimAchievement}
         onNextLevel={handleNextLevel}
         onOpenLevelMap={handleOpenLevelMap}
+        onUpdateSettings={handleUpdateSettings}
       />
 
       {/* 225-Level Winding Progression Map */}

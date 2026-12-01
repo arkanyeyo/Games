@@ -1,5 +1,7 @@
 export type ShapeCategory = 'classic' | 'polygon' | 'quadrilateral' | 'organic';
 
+import { GameSettings } from './settings';
+
 export type ShapeType =
   | 'triangle'
   | 'square'
@@ -542,6 +544,7 @@ export interface HudSnapshot {
   thawProgress: number;
   isControlsReversed: boolean;
   isHoldingShield: boolean;
+  sharkParryAlert: boolean;
   isUnderwaterBoss: boolean;
   bossAlertText: string | null;
   bossAlertTone:
@@ -557,4 +560,6 @@ export interface HudSnapshot {
     | 'spore'
     | 'sakura'
     | 'hydra';
+  settings: GameSettings;
+  damagePulseSeq: number;
 }

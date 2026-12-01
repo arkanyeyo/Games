@@ -13,6 +13,11 @@ import {
 } from 'lucide-react';
 import { getIslandSpec, getLevelSpec, ISLANDS } from '../game/catalog';
 import {
+  getLocalizedBoss,
+  getLocalizedIsland,
+  getUiStrings,
+} from '../game/i18n';
+import {
   HudSnapshot,
   IslandId,
   LEVELS_PER_ISLAND,
@@ -96,19 +101,32 @@ function buildSmoothSvgPath(pts: readonly { x: number; y: number }[]): string {
 const MiniStoneTotem: React.FC = () => (
   <svg
     viewBox="0 0 36 42"
-    className="w-5 h-6 sm:w-7 sm:h-8 drop-shadow-[0_4px_8px_rgba(14,165,233,0.65)]"
+    className="w-5 h-6 sm:w-7 sm:h-8 drop-shadow-[0_4px_10px_rgba(56,189,248,0.75)]"
     aria-hidden="true"
   >
+    <defs>
+      <linearGradient id="miniTotemBody" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#D6D3D1" />
+        <stop offset="55%" stopColor="#8C8375" />
+        <stop offset="100%" stopColor="#44403C" />
+      </linearGradient>
+      <linearGradient id="miniTotemRune" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#E0F2FE" />
+        <stop offset="50%" stopColor="#38BDF8" />
+        <stop offset="100%" stopColor="#0284C7" />
+      </linearGradient>
+    </defs>
     <ellipse cx="18" cy="36" rx="13" ry="4.5" fill="#F59E0B" stroke="#FEF08A" strokeWidth="1.8" />
     <polygon
       points="9,8 27,8 30,34 6,34"
-      fill="#A8A090"
+      fill="url(#miniTotemBody)"
       stroke="#0F172A"
       strokeWidth="2"
       strokeLinejoin="round"
     />
-    <polygon points="18,12 13,20 23,20" fill="#38BDF8" stroke="#E0F2FE" strokeWidth="1" />
-    <rect x="14.5" y="23" width="7" height="7" rx="1" fill="#38BDF8" />
+    <polygon points="10,9 26,9 24.5,11 11.5,11" fill="#F5F5F4" opacity="0.55" />
+    <polygon points="18,12 13,20 23,20" fill="url(#miniTotemRune)" stroke="#E0F2FE" strokeWidth="1" />
+    <rect x="14.5" y="23" width="7" height="7" rx="1.2" fill="url(#miniTotemRune)" stroke="#BAE6FD" strokeWidth="0.8" />
   </svg>
 );
 
@@ -229,10 +247,21 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
 
   if (!open) return null;
 
+  const lang = hud.settings.language;
+  const ui = getUiStrings(lang);
+
   const island = getIslandSpec(viewedIsland);
+  const localizedIsland = getLocalizedIsland(lang, island);
+  const localizedBoss = getLocalizedBoss(lang, island.id, island.boss);
   const prevIsland = viewedIndex > 0 ? ISLANDS[viewedIndex - 1] : null;
+  const localizedPrevIsland = prevIsland
+    ? getLocalizedIsland(lang, prevIsland)
+    : null;
   const nextIsland =
     viewedIndex < ISLANDS.length - 1 ? ISLANDS[viewedIndex + 1] : null;
+  const localizedNextIsland = nextIsland
+    ? getLocalizedIsland(lang, nextIsland)
+    : null;
   const isIslandUnlocked = hud.unlockedIslands.includes(viewedIsland);
   const highestUnlocked = isIslandUnlocked
     ? hud.highestLevelByIsland[viewedIsland] ?? 1
@@ -362,41 +391,41 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/85 p-2 sm:p-5 animate-modal-in"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/82 p-2 sm:p-5 animate-modal-in"
       role="dialog"
       aria-modal="true"
-      aria-label="Level Progression Map"
+      aria-label={ui.worldMap}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <div className="w-full max-w-5xl h-[min(86dvh,560px)] sm:h-[min(90dvh,680px)] flex flex-col rounded-2xl bg-[#0F172A] border border-white/20 shadow-2xl overflow-hidden">
+      <div className="w-full max-w-5xl h-[min(86dvh,560px)] sm:h-[min(90dvh,680px)] flex flex-col rounded-2xl sm:rounded-3xl relic-panel border border-amber-300/30 overflow-hidden">
         {/* Top Header */}
-        <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 sm:px-6 sm:py-3 border-b border-white/15 bg-slate-900/90">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 sm:px-6 sm:py-3.5 border-b border-white/15 bg-gradient-to-b from-slate-900/95 to-slate-950/90">
           <div className="flex items-center gap-2 min-w-0">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
-                <h2 className="font-display text-base sm:text-xl font-bold text-white truncate">
-                  World Map
+                <h2 className="font-display text-base sm:text-xl font-extrabold tracking-tight text-white drop-shadow-sm truncate">
+                  {ui.worldMap}
                 </h2>
-                <span className="rounded-md bg-cyan-500/20 border border-cyan-400/35 px-1.5 sm:px-2 py-0.5 font-num text-[11px] sm:text-xs font-bold text-cyan-300 shrink-0">
+                <span className="rounded-md bg-gradient-to-r from-cyan-500/20 to-sky-500/15 border border-cyan-300/40 px-1.5 sm:px-2.5 py-0.5 font-num text-[11px] sm:text-xs font-extrabold text-cyan-200 shadow-inner shrink-0">
                   {totalCleared}/{TOTAL_LEVELS}
                 </span>
               </div>
               <p className="hidden sm:block text-xs text-slate-400">
-                15 stages per island · Defeat each Giant Titan on Stage 15 to unlock the next island
+                {ui.worldMapSubtitle}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <div className="flex items-center gap-1 rounded-lg bg-slate-800 border border-white/15 px-2.5 py-1 sm:px-3 sm:py-1.5 text-xs sm:text-sm font-bold text-cyan-300 font-num">
+            <div className="relic-hud-btn flex items-center gap-1.5 rounded-xl border border-cyan-300/35 px-2.5 py-1 sm:px-3.5 sm:py-1.5 text-xs sm:text-sm font-extrabold text-cyan-200 font-num">
               <GemCoinIcon size={14} />
               <span>{hud.coins}</span>
             </div>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close Level Map"
-              className="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-slate-200 cursor-pointer"
+              aria-label={ui.close}
+              className="relic-hud-btn flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-white/20 hover:border-white/40 text-slate-200 hover:text-white active:scale-95 transition cursor-pointer"
             >
               <X className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
@@ -404,56 +433,59 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
         </div>
 
         {/* Swipeable Island Banner & Progress Indicator (Non-Button) */}
-        <div className="shrink-0 px-3 py-2 sm:px-6 sm:py-2.5 bg-slate-900/75 border-b border-white/10 select-none">
+        <div className="shrink-0 px-3 py-2 sm:px-6 sm:py-2.5 relic-subpanel border-b border-white/10 select-none">
           <div className="flex items-center justify-between gap-3">
             <div className="hidden sm:flex items-center gap-1 min-w-0 w-36 text-xs text-slate-400">
-              {prevIsland ? (
+              {prevIsland && localizedPrevIsland ? (
                 <>
                   <ChevronLeft className="w-3.5 h-3.5 shrink-0 text-slate-500" />
-                  <span className="truncate">{prevIsland.name}</span>
+                  <span className="truncate">{localizedPrevIsland.name}</span>
                 </>
               ) : (
-                <span className="text-slate-600">First Island</span>
+                <span className="text-slate-600">{ui.firstIsland}</span>
               )}
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-2 mx-auto min-w-0">
               <span
-                className="h-3.5 w-3.5 rounded-full shrink-0 border border-white/40 shadow-sm"
-                style={{ backgroundColor: island.swatchGrass }}
+                className="h-3.5 w-3.5 rounded-full shrink-0 border border-white/60"
+                style={{
+                  backgroundColor: island.swatchGrass,
+                  boxShadow: `0 0 10px ${island.swatchGrass}`,
+                }}
               />
-              <span className="font-display text-sm sm:text-base font-bold text-white truncate">
-                {island.stageNumber}. {island.name}
+              <span className="font-display text-sm sm:text-base font-extrabold text-white truncate">
+                {island.stageNumber}. {localizedIsland.name}
               </span>
               <span className="text-xs text-slate-400 hidden md:inline">
-                · {island.subtitle}
+                · {localizedIsland.subtitle}
               </span>
               {isIslandUnlocked ? (
                 <span
-                  className={`rounded-md px-2 py-0.5 font-num text-[11px] font-bold border ${
+                  className={`rounded-md px-2 py-0.5 font-num text-[11px] font-extrabold border ${
                     islandClearedCount >= LEVELS_PER_ISLAND
-                      ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
-                      : 'bg-slate-800 border-white/15 text-slate-200'
+                      ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200'
+                      : 'bg-slate-800/90 border-white/15 text-slate-200'
                   }`}
                 >
                   {islandClearedCount}/15
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-md bg-slate-800 border border-white/10 px-2 py-0.5 text-[11px] font-semibold text-slate-400">
+                <span className="inline-flex items-center gap-1 rounded-md bg-slate-800/90 border border-white/10 px-2 py-0.5 text-[11px] font-semibold text-slate-400">
                   <Lock className="w-3 h-3" />
-                  <span>Locked</span>
+                  <span>{ui.locked}</span>
                 </span>
               )}
             </div>
 
             <div className="hidden sm:flex items-center justify-end gap-1 min-w-0 w-36 text-xs text-slate-400">
-              {nextIsland ? (
+              {nextIsland && localizedNextIsland ? (
                 <>
-                  <span className="truncate">{nextIsland.name}</span>
+                  <span className="truncate">{localizedNextIsland.name}</span>
                   <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-500" />
                 </>
               ) : (
-                <span className="text-slate-600">Final Island</span>
+                <span className="text-slate-600">{ui.finalIsland}</span>
               )}
             </div>
           </div>
@@ -474,19 +506,19 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                     key={isl.id}
                     className={`h-1.5 flex-1 rounded-full transition-all ${
                       active
-                        ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.75)]'
+                        ? 'bg-gradient-to-r from-amber-300 to-yellow-400 shadow-[0_0_10px_rgba(251,191,36,0.85)]'
                         : cleared
-                          ? 'bg-emerald-400/75'
+                          ? 'bg-emerald-400/80'
                           : unlocked
                             ? 'bg-slate-500/80'
-                            : 'bg-slate-800'
+                            : 'bg-slate-800/90'
                     }`}
                   />
                 );
               })}
             </div>
             <span className="text-[11px] text-slate-400 shrink-0 font-medium">
-              Swipe map left or right to switch islands
+              {ui.swipeMapHint}
             </span>
           </div>
         </div>
@@ -507,21 +539,21 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
           }}
         >
           {/* Edge Swipe Peek Indicators */}
-          {dragOffsetX > 22 && prevIsland && (
+          {dragOffsetX > 22 && prevIsland && localizedPrevIsland && (
             <div className="pointer-events-none absolute inset-y-0 left-3 z-20 flex items-center">
-              <div className="flex items-center gap-1.5 rounded-xl bg-slate-950/85 border border-white/20 px-3 py-1.5 text-xs font-bold text-white shadow-lg">
+              <div className="relic-hud-btn flex items-center gap-1.5 rounded-xl border border-amber-300/40 px-3 py-1.5 text-xs font-bold text-white shadow-lg">
                 <ChevronLeft className="w-4 h-4 text-amber-300" />
                 <span>
-                  {prevIsland.stageNumber}. {prevIsland.name}
+                  {prevIsland.stageNumber}. {localizedPrevIsland.name}
                 </span>
               </div>
             </div>
           )}
-          {dragOffsetX < -22 && nextIsland && (
+          {dragOffsetX < -22 && nextIsland && localizedNextIsland && (
             <div className="pointer-events-none absolute inset-y-0 right-3 z-20 flex items-center">
-              <div className="flex items-center gap-1.5 rounded-xl bg-slate-950/85 border border-white/20 px-3 py-1.5 text-xs font-bold text-white shadow-lg">
+              <div className="relic-hud-btn flex items-center gap-1.5 rounded-xl border border-amber-300/40 px-3 py-1.5 text-xs font-bold text-white shadow-lg">
                 <span>
-                  {nextIsland.stageNumber}. {nextIsland.name}
+                  {nextIsland.stageNumber}. {localizedNextIsland.name}
                 </span>
                 <ChevronRight className="w-4 h-4 text-amber-300" />
               </div>
@@ -545,8 +577,27 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
               className="absolute inset-0 h-full w-full"
               preserveAspectRatio="none"
             >
+              <defs>
+                <radialGradient id="mapCelestialGlow" cx="76%" cy="18%" r="36%">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.45" />
+                  <stop offset="35%" stopColor={island.skyStops[1]} stopOpacity="0.28" />
+                  <stop offset="100%" stopColor={island.skyStops[0]} stopOpacity="0" />
+                </radialGradient>
+                <linearGradient id="mapVignette" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#020617" stopOpacity="0.22" />
+                  <stop offset="28%" stopColor="#020617" stopOpacity="0" />
+                  <stop offset="78%" stopColor="#020617" stopOpacity="0" />
+                  <stop offset="100%" stopColor="#020617" stopOpacity="0.34" />
+                </linearGradient>
+              </defs>
+
+              {/* Celestial Sun/Moon Halo */}
+              <rect x="0" y="0" width="1080" height="440" fill="url(#mapCelestialGlow)" />
+              <circle cx="820" cy="72" r="24" fill="#FFFFFF" opacity="0.32" />
+              <circle cx="820" cy="72" r="14" fill="#FFFFFF" opacity="0.58" />
+
               {/* Distant sky clouds */}
-              <g fill="#FFFFFF" opacity="0.28">
+              <g fill="#FFFFFF" opacity="0.26">
                 <ellipse cx="160" cy="64" rx="58" ry="18" />
                 <ellipse cx="195" cy="58" rx="36" ry="14" />
                 <ellipse cx="520" cy="48" rx="72" ry="20" />
@@ -559,13 +610,20 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                 fill={island.grassStops[1]}
               />
               <path
+                d="M 0 155 Q 160 110 340 148 T 700 135 T 1080 146"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeOpacity="0.2"
+                strokeWidth="3"
+              />
+              <path
                 d="M 0 215 Q 240 185 490 220 T 940 205 L 1080 215 L 1080 440 L 0 440 Z"
                 fill={island.grassStops[2]}
-                opacity="0.7"
+                opacity="0.72"
               />
 
               {/* Decorative island rocks & foliage clusters */}
-              <g opacity="0.78">
+              <g opacity="0.82">
                 <polygon points="105,155 128,125 152,158" fill={island.swatchRock} />
                 <polygon points="440,145 470,108 502,148" fill={island.swatchRock} />
                 <polygon points="780,350 812,310 842,355" fill={island.swatchRock} />
@@ -579,8 +637,8 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
               <path
                 d={fullPathD}
                 fill="none"
-                stroke="rgba(15, 23, 42, 0.45)"
-                strokeWidth="36"
+                stroke="rgba(15, 23, 42, 0.55)"
+                strokeWidth="38"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
@@ -588,7 +646,7 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
               <path
                 d={fullPathD}
                 fill="none"
-                stroke="rgba(226, 232, 240, 0.35)"
+                stroke="rgba(226, 232, 240, 0.36)"
                 strokeWidth="26"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -597,7 +655,7 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
               <path
                 d={fullPathD}
                 fill="none"
-                stroke="rgba(255, 255, 255, 0.45)"
+                stroke="rgba(255, 255, 255, 0.48)"
                 strokeWidth="3"
                 strokeDasharray="8 10"
                 strokeLinecap="round"
@@ -609,10 +667,10 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                     d={unlockedPathD}
                     fill="none"
                     stroke="#FBBF24"
-                    strokeWidth="24"
+                    strokeWidth="26"
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    opacity="0.45"
+                    opacity="0.48"
                   />
                   <path
                     d={unlockedPathD}
@@ -636,7 +694,7 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                     <path
                       d={branchD}
                       fill="none"
-                      stroke="rgba(15, 23, 42, 0.55)"
+                      stroke="rgba(15, 23, 42, 0.58)"
                       strokeWidth="24"
                       strokeLinecap="round"
                     />
@@ -646,7 +704,7 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                       stroke={branchUnlocked ? '#EC4899' : 'rgba(236, 72, 153, 0.35)'}
                       strokeWidth="12"
                       strokeLinecap="round"
-                      opacity={branchUnlocked ? 0.5 : 0.3}
+                      opacity={branchUnlocked ? 0.55 : 0.3}
                     />
                     <path
                       d={branchD}
@@ -659,6 +717,9 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                   </g>
                 );
               })}
+
+              {/* Subtle framing vignette inside the map */}
+              <rect x="0" y="0" width="1080" height="440" fill="url(#mapVignette)" />
             </svg>
 
             {/* 15 Interactive Carved Stone Level Nodes */}
@@ -697,8 +758,8 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                     onDoubleClick={() =>
                       unlocked && onSelectLevel(viewedIsland, lvl, true)
                     }
-                    aria-label={`Level ${lvl}${isBoss ? ' Titan Boss' : ''}${
-                      cleared ? ' Cleared' : unlocked ? '' : ' Locked'
+                    aria-label={`${ui.levelWord} ${lvl}${isBoss ? ` ${ui.boss}` : ''}${
+                      cleared ? ` ${ui.cleared}` : unlocked ? '' : ` ${ui.locked}`
                     }`}
                     className={`relative flex items-center justify-center rounded-full border-2 font-num font-extrabold transition-transform ${
                       isBoss
@@ -706,41 +767,43 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                         : 'h-6 w-6 sm:h-10 sm:w-10 md:h-11 md:w-11'
                     } ${
                       isSelected
-                        ? 'scale-115 ring-3 sm:ring-4 ring-amber-300/75 border-white shadow-[0_0_20px_rgba(251,191,36,0.75)]'
+                        ? 'scale-115 ring-3 sm:ring-4 ring-amber-300/80 border-white shadow-[0_0_22px_rgba(251,191,36,0.85),inset_0_2px_4px_rgba(255,255,255,0.45)]'
                         : unlocked
-                          ? 'hover:scale-110 border-white/85 shadow-lg'
-                          : 'border-slate-600/80 opacity-65'
+                          ? 'hover:scale-110 border-white/90 shadow-[0_6px_14px_rgba(2,6,23,0.65),inset_0_2px_4px_rgba(255,255,255,0.4)]'
+                          : 'border-slate-600/80 opacity-65 shadow-md'
                     } ${
                       isBoss
                         ? unlocked
-                          ? 'bg-gradient-to-b from-rose-500 to-rose-800 text-white cursor-pointer'
+                          ? 'bg-gradient-to-b from-rose-400 via-rose-600 to-rose-900 text-white cursor-pointer'
                           : 'bg-slate-800 text-slate-400 cursor-not-allowed'
                         : cleared
-                          ? 'bg-gradient-to-b from-emerald-400 to-emerald-700 text-slate-950 cursor-pointer'
+                          ? 'bg-gradient-to-b from-emerald-300 via-emerald-500 to-emerald-800 text-slate-950 cursor-pointer'
                           : unlocked
-                            ? 'bg-gradient-to-b from-amber-300 to-amber-600 text-slate-950 cursor-pointer'
+                            ? 'bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 text-slate-950 cursor-pointer'
                             : 'bg-slate-800 text-slate-400 cursor-not-allowed'
                     }`}
                   >
                     {isBoss ? (
-                      <Skull className="w-3.5 h-3.5 sm:w-6 sm:h-6" />
+                      <Skull className="w-3.5 h-3.5 sm:w-6 sm:h-6 drop-shadow" />
                     ) : unlocked ? (
-                      <span className="text-[11px] sm:text-base">{lvl}</span>
+                      <span className="text-[11px] sm:text-base drop-shadow-[0_1px_0_rgba(255,255,255,0.35)]">
+                        {lvl}
+                      </span>
                     ) : (
                       <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     )}
 
                     {/* Cleared checkmark corner */}
                     {cleared && (
-                      <span className="absolute -bottom-1 -right-1 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full bg-slate-950 border border-emerald-400 text-emerald-400">
+                      <span className="absolute -bottom-1 -right-1 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full bg-slate-950 border border-emerald-400 text-emerald-300 shadow">
                         <Check className="w-2 h-2 sm:w-2.5 sm:h-2.5 stroke-[3]" />
                       </span>
                     )}
                   </button>
 
                   {isBoss && (
-                    <span className="mt-0.5 sm:mt-1 rounded bg-slate-950/90 border border-rose-400/40 px-1 sm:px-1.5 py-0.5 text-[8px] sm:text-[10px] font-bold uppercase tracking-wider text-rose-200 whitespace-nowrap">
-                      Boss
+                    <span className="mt-0.5 sm:mt-1 rounded-md bg-slate-950/92 border border-rose-400/50 px-1 sm:px-1.5 py-0.5 text-[8px] sm:text-[10px] font-extrabold uppercase tracking-wider text-rose-200 shadow whitespace-nowrap">
+                      {ui.boss}
                     </span>
                   )}
                 </div>
@@ -769,34 +832,34 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                     onDoubleClick={() =>
                       unlocked && onSelectMinigame(viewedIsland, b.parentLevel)
                     }
-                    aria-label={`Optional Rhythm Path ${b.label}${
-                      cleared ? ' Cleared' : unlocked ? '' : ' Locked'
+                    aria-label={`${ui.rhythmPath} ${b.label}${
+                      cleared ? ` ${ui.cleared}` : unlocked ? '' : ` ${ui.locked}`
                     }`}
                     className={`relative flex h-6 w-6 sm:h-10 sm:w-10 md:h-11 md:w-11 items-center justify-center rounded-lg sm:rounded-xl rotate-3 border-2 font-num font-extrabold transition-transform ${
                       isSelected
-                        ? 'scale-115 ring-3 sm:ring-4 ring-cyan-300/80 border-white shadow-[0_0_22px_rgba(236,72,153,0.8)]'
+                        ? 'scale-115 ring-3 sm:ring-4 ring-cyan-300/85 border-white shadow-[0_0_24px_rgba(236,72,153,0.85),inset_0_2px_4px_rgba(255,255,255,0.45)]'
                         : unlocked
-                          ? 'hover:scale-110 border-cyan-200 shadow-lg'
-                          : 'border-slate-600/80 opacity-65'
+                          ? 'hover:scale-110 border-cyan-200 shadow-[0_6px_14px_rgba(2,6,23,0.65),inset_0_2px_4px_rgba(255,255,255,0.35)]'
+                          : 'border-slate-600/80 opacity-65 shadow-md'
                     } ${
                       unlocked
-                        ? 'bg-gradient-to-br from-fuchsia-500 via-purple-600 to-cyan-500 text-white cursor-pointer'
+                        ? 'bg-gradient-to-br from-fuchsia-400 via-purple-600 to-cyan-500 text-white cursor-pointer'
                         : 'bg-slate-800 text-slate-400 cursor-not-allowed'
                     }`}
                   >
                     {unlocked ? (
-                      <Music className="w-3 h-3 sm:w-5 sm:h-5" />
+                      <Music className="w-3 h-3 sm:w-5 sm:h-5 drop-shadow" />
                     ) : (
                       <Lock className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5" />
                     )}
 
                     {cleared && (
-                      <span className="absolute -bottom-1 -right-1 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full bg-slate-950 border border-cyan-400 text-cyan-300">
+                      <span className="absolute -bottom-1 -right-1 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full bg-slate-950 border border-cyan-400 text-cyan-300 shadow">
                         <Check className="w-2 h-2 sm:w-2.5 sm:h-2.5 stroke-[3]" />
                       </span>
                     )}
                   </button>
-                  <span className="mt-0.5 sm:mt-1 inline-flex items-center gap-0.5 sm:gap-1 rounded bg-slate-950/90 border border-fuchsia-400/50 px-1 sm:px-1.5 py-0.5 text-[8px] sm:text-[10px] font-bold text-cyan-200 whitespace-nowrap font-num">
+                  <span className="mt-0.5 sm:mt-1 inline-flex items-center gap-0.5 sm:gap-1 rounded-md bg-slate-950/92 border border-fuchsia-400/55 px-1 sm:px-1.5 py-0.5 text-[8px] sm:text-[10px] font-bold text-cyan-200 shadow whitespace-nowrap font-num">
                     <span>{b.label}</span>
                     <span>·</span>
                     <GemCoinIcon size={9} />
@@ -808,36 +871,34 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
         </div>
 
         {/* Bottom Selected Stage Bar */}
-        <div className="shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 px-3 py-3 sm:px-6 sm:py-3.5 bg-slate-900 border-t border-white/15">
+        <div className="shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 px-3 py-3 sm:px-6 sm:py-3.5 relic-subpanel border-t border-white/15">
           {activeBranchSpec ? (
             <>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-display text-base sm:text-lg font-bold text-white">
-                    {island.name} · Rhythm Path {activeBranchSpec.label}
+                  <span className="font-display text-base sm:text-lg font-extrabold text-white">
+                    {localizedIsland.name} · {ui.rhythmPath} {activeBranchSpec.label}
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded bg-fuchsia-500/20 border border-fuchsia-400/45 px-2 py-0.5 text-[11px] font-bold text-fuchsia-200">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-fuchsia-500/20 border border-fuchsia-400/45 px-2 py-0.5 text-[11px] font-bold text-fuchsia-200">
                     <Music className="w-3 h-3" />
-                    <span>Optional Gem Bonus</span>
+                    <span>{ui.optionalGemBonus}</span>
                   </span>
                   {isSelectedBranchCleared && (
-                    <span className="inline-flex items-center gap-1 rounded bg-cyan-500/20 border border-cyan-400/40 px-2 py-0.5 text-[11px] font-semibold text-cyan-200">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-cyan-500/20 border border-cyan-400/40 px-2 py-0.5 text-[11px] font-semibold text-cyan-200">
                       <Check className="w-3 h-3" />
-                      <span>Cleared</span>
+                      <span>{ui.cleared}</span>
                     </span>
                   )}
                 </div>
 
                 <div className="mt-0.5 flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] sm:text-xs text-slate-300 font-num">
-                  <span>
-                    Dubstep Beat-Sync · 4 Classic Shapes
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-cyan-300 font-semibold">
+                  <span>{ui.dubstepBeatSync}</span>
+                  <span className="inline-flex items-center gap-1 text-cyan-300 font-bold">
                     <GemCoinIcon size={12} />
                     <span>
                       {isSelectedBranchCleared
-                        ? 'Replay +15 Gems'
-                        : `First Clear +${activeBranchSpec.rewardGems} Gems`}
+                        ? `${ui.replayLabel} +15 ${ui.gems}`
+                        : `${ui.firstClear} +${activeBranchSpec.rewardGems} ${ui.gems}`}
                     </span>
                   </span>
                 </div>
@@ -850,19 +911,19 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                   isSelectedBranchUnlocked &&
                   onSelectMinigame(viewedIsland, activeBranchSpec.parentLevel)
                 }
-                className={`min-h-[42px] sm:min-h-[46px] w-full sm:w-auto flex items-center justify-center gap-2 px-5 sm:px-6 py-2 sm:py-2.5 rounded-xl font-display font-bold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 ${
+                className={`min-h-[42px] sm:min-h-[46px] w-full sm:w-auto flex items-center justify-center gap-2 px-5 sm:px-6 py-2 sm:py-2.5 rounded-xl font-display font-extrabold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 ${
                   isSelectedBranchUnlocked
-                    ? 'bg-gradient-to-r from-fuchsia-500 to-cyan-400 hover:brightness-110 text-slate-950 cursor-pointer shadow-lg'
+                    ? 'cta-sheen bg-gradient-to-r from-fuchsia-400 via-purple-400 to-cyan-400 hover:brightness-110 active:scale-[0.98] text-slate-950 border border-white/35 cursor-pointer'
                     : 'bg-slate-800 border border-white/10 text-slate-500 cursor-not-allowed'
                 }`}
               >
                 <Music className="w-4 h-4" />
                 <span>
                   {!isIslandUnlocked
-                    ? `Unlock ${island.name}`
+                    ? `${ui.unlock} ${localizedIsland.name}`
                     : !isSelectedBranchUnlocked
-                      ? `Reach Lv ${activeBranchSpec.parentLevel} First`
-                      : 'Play Rhythm Bonus'}
+                      ? `${ui.reachFirst} ${ui.lvShort} ${activeBranchSpec.parentLevel} ${ui.firstWord}`
+                      : ui.playRhythmBonus}
                 </span>
               </button>
             </>
@@ -870,22 +931,22 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
             <>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                  <span className="font-display text-sm sm:text-lg font-bold text-white">
-                    {island.name} · Lv {selectedLevel}/15
+                  <span className="font-display text-sm sm:text-lg font-extrabold text-white">
+                    {localizedIsland.name} · {ui.lvShort} {selectedLevel}/15
                   </span>
-                  <span className="rounded bg-slate-800 border border-white/15 px-1.5 sm:px-2 py-0.5 font-num text-[10px] sm:text-[11px] font-semibold text-slate-300">
-                    Stage {activeLevelSpec.globalLevel}/{TOTAL_LEVELS}
+                  <span className="rounded-md bg-slate-800/90 border border-white/15 px-1.5 sm:px-2 py-0.5 font-num text-[10px] sm:text-[11px] font-semibold text-slate-300">
+                    {ui.stage} {activeLevelSpec.globalLevel}/{TOTAL_LEVELS}
                   </span>
                   {activeLevelSpec.isBoss && (
-                    <span className="inline-flex items-center gap-1 rounded bg-rose-500/20 border border-rose-400/40 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-bold text-rose-200">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/20 border border-rose-400/45 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-bold text-rose-200">
                       <Crown className="w-3 h-3" />
-                      <span>{island.boss.name}</span>
+                      <span>{localizedBoss.name}</span>
                     </span>
                   )}
                   {isSelectedCleared && (
-                    <span className="inline-flex items-center gap-1 rounded bg-emerald-500/20 border border-emerald-400/35 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold text-emerald-300">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/20 border border-emerald-400/40 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold text-emerald-300">
                       <Check className="w-3 h-3" />
-                      <span>Cleared</span>
+                      <span>{ui.cleared}</span>
                     </span>
                   )}
                 </div>
@@ -893,15 +954,19 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                 <div className="mt-0.5 flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] sm:text-xs text-slate-400 font-num">
                   {activeLevelSpec.isBoss ? (
                     <span>
-                      Titan HP {island.boss.maxHp} · Defend, stun & strike weak-point!
+                      {ui.titanHp} {island.boss.maxHp} · {ui.bossFightHint}
                     </span>
                   ) : (
-                    <span>Goal Score {activeLevelSpec.targetScore}</span>
+                    <span>
+                      {ui.goalScore} {activeLevelSpec.targetScore}
+                    </span>
                   )}
                   {activeLevelSpec.chestBonus > 0 && !isSelectedCleared && (
-                    <span className="inline-flex items-center gap-1 text-amber-300 font-semibold">
+                    <span className="inline-flex items-center gap-1 text-amber-300 font-bold">
                       <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                      <span>+{activeLevelSpec.chestBonus} Gems Bonus</span>
+                      <span>
+                        +{activeLevelSpec.chestBonus} {ui.gemsBonus}
+                      </span>
                     </span>
                   )}
                 </div>
@@ -914,23 +979,23 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                   isSelectedUnlocked &&
                   onSelectLevel(viewedIsland, selectedLevel, true)
                 }
-                className={`min-h-[42px] sm:min-h-[46px] w-full sm:w-auto flex items-center justify-center gap-2 px-5 sm:px-6 py-2 sm:py-2.5 rounded-xl font-display font-bold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 ${
+                className={`min-h-[42px] sm:min-h-[46px] w-full sm:w-auto flex items-center justify-center gap-2 px-5 sm:px-6 py-2 sm:py-2.5 rounded-xl font-display font-extrabold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 ${
                   isSelectedUnlocked
                     ? activeLevelSpec.isBoss
-                      ? 'bg-rose-500 hover:bg-rose-400 text-white cursor-pointer shadow-lg'
-                      : 'bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer shadow-lg'
+                      ? 'cta-sheen bg-gradient-to-r from-rose-500 via-red-500 to-rose-600 hover:brightness-110 active:scale-[0.98] text-white border border-rose-200/40 cursor-pointer'
+                      : 'cta-sheen bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:brightness-110 active:scale-[0.98] text-slate-950 border border-amber-200/60 cursor-pointer'
                     : 'bg-slate-800 border border-white/10 text-slate-500 cursor-not-allowed'
                 }`}
               >
                 <Play className="w-4 h-4 fill-current" />
                 <span>
                   {!isIslandUnlocked
-                    ? `Unlock ${island.name}`
+                    ? `${ui.unlock} ${localizedIsland.name}`
                     : !isSelectedUnlocked
-                      ? `Clear Lv ${selectedLevel - 1} First`
+                      ? `${ui.clearFirstPrefix} ${ui.lvShort} ${selectedLevel - 1} ${ui.firstWord}`
                       : activeLevelSpec.isBoss
-                        ? 'Boss'
-                        : `Play Level ${selectedLevel}`}
+                        ? ui.boss
+                        : `${ui.play} ${ui.levelWord} ${selectedLevel}`}
                 </span>
               </button>
             </>

@@ -36,9 +36,15 @@ export interface SeraphWingPivot {
 export interface TitanBossRig {
   root: THREE.Group;
   bodyGroup: THREE.Group;
+  daisMesh: THREE.Mesh;
+  plinthMesh: THREE.Mesh;
   torsoMesh: THREE.Mesh;
   chestGroup: THREE.Group;
+  chestPlateMesh: THREE.Mesh;
   headGroup: THREE.Group;
+  skullMesh: THREE.Mesh;
+  leftEyeMesh: THREE.Mesh;
+  rightEyeMesh: THREE.Mesh;
   defaultBrowAndHornsGroup: THREE.Group;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
@@ -55,7 +61,14 @@ export interface TitanBossRig {
   crumbleParts: BossCrumblePart[];
   debrisChunks: BossDebrisChunk[];
   mouthGlowMesh: THREE.Mesh;
+  cannonRimMesh: THREE.Mesh;
   leviathanFinsGroup: THREE.Group;
+  leviathanHeadGroup: THREE.Group;
+  leviathanVortexGroup: THREE.Group;
+  leviathanTailGroup: THREE.Group;
+  leviathanPectoralWings: { group: THREE.Group; side: -1 | 1 }[];
+  serpentHeadGroup: THREE.Group;
+  serpentTongueGroup: THREE.Group;
   serpentTailGroup: THREE.Group;
   tailSegments: THREE.Group[];
   hydraSideHeadsGroup: THREE.Group;
@@ -434,6 +447,70 @@ export function createTitanBossRig(
     side: THREE.DoubleSide,
     depthWrite: false,
   });
+  const leviathanScaleMat = new THREE.MeshStandardMaterial({
+    color: 0x0b4f6c,
+    emissive: 0x042f4b,
+    emissiveIntensity: 0.35,
+    roughness: 0.28,
+    metalness: 0.36,
+  });
+  const leviathanBellyMat = new THREE.MeshStandardMaterial({
+    color: 0x67e8f9,
+    emissive: 0x0891b2,
+    emissiveIntensity: 0.26,
+    roughness: 0.34,
+    metalness: 0.22,
+  });
+  const leviathanMembraneMat = new THREE.MeshStandardMaterial({
+    color: 0x2dd4bf,
+    emissive: 0x14b8a6,
+    emissiveIntensity: 0.85,
+    roughness: 0.22,
+    metalness: 0.12,
+    transparent: true,
+    opacity: 0.86,
+    side: THREE.DoubleSide,
+  });
+  const serpentScaleMat = new THREE.MeshStandardMaterial({
+    color: 0xb45309,
+    emissive: 0x451a03,
+    emissiveIntensity: 0.28,
+    bumpMap,
+    bumpScale: 0.045,
+    roughness: 0.36,
+    metalness: 0.22,
+  });
+  const serpentDarkBandMat = new THREE.MeshStandardMaterial({
+    color: 0x3b1806,
+    roughness: 0.48,
+    metalness: 0.14,
+  });
+  const serpentBellyMat = new THREE.MeshStandardMaterial({
+    color: 0xfde68a,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.14,
+    roughness: 0.42,
+    metalness: 0.15,
+  });
+  const serpentFangMat = new THREE.MeshStandardMaterial({
+    color: 0xfefce8,
+    roughness: 0.18,
+    metalness: 0.08,
+  });
+  const serpentTongueMat = new THREE.MeshStandardMaterial({
+    color: 0xf43f5e,
+    emissive: 0xe11d48,
+    emissiveIntensity: 0.85,
+    roughness: 0.25,
+  });
+  const serpentSandMat = new THREE.MeshStandardMaterial({
+    color: 0xd97706,
+    bumpMap,
+    bumpScale: 0.05,
+    roughness: 0.88,
+    metalness: 0.04,
+    flatShading: true,
+  });
 
   disposables.materials.push(
     bodyMat,
@@ -455,6 +532,15 @@ export function createTitanBossRig(
     brassMat,
     copperMat,
     beaconMat,
+    leviathanScaleMat,
+    leviathanBellyMat,
+    leviathanMembraneMat,
+    serpentScaleMat,
+    serpentDarkBandMat,
+    serpentBellyMat,
+    serpentFangMat,
+    serpentTongueMat,
+    serpentSandMat,
   );
 
   const crumbleParts: BossCrumblePart[] = [];
@@ -486,14 +572,14 @@ export function createTitanBossRig(
   dais.castShadow = true;
   dais.receiveShadow = true;
   root.add(dais);
-  trackPart(dais, new THREE.Vector3(0, -0.3, 0.2));
+  trackPart(dais, new THREE.Vector3(0, -0.3, 0.2), true);
 
   const plinth = new THREE.Mesh(plinthGeo, armorMat);
   plinth.position.y = 0.26;
   plinth.castShadow = true;
   plinth.receiveShadow = true;
   bodyGroup.add(plinth);
-  trackPart(plinth, new THREE.Vector3(-0.35, 0.45, 0.2));
+  trackPart(plinth, new THREE.Vector3(-0.35, 0.45, 0.2), true);
 
   // 2. Towering Tapered Titan Torso
   const torsoGeo = new THREE.CylinderGeometry(1.15, 1.55, 2.75, 6);
@@ -505,7 +591,7 @@ export function createTitanBossRig(
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
   bodyGroup.add(torsoMesh);
-  trackPart(torsoMesh, new THREE.Vector3(0.4, 0.65, -0.3));
+  trackPart(torsoMesh, new THREE.Vector3(0.4, 0.65, -0.3), true);
 
   const chestGroup = new THREE.Group();
   chestGroup.position.set(0, 1.95, 0.62);
@@ -524,7 +610,7 @@ export function createTitanBossRig(
   const cannonRim = new THREE.Mesh(cannonRimGeo, armorMat);
   cannonRim.position.set(0, 1.48, 1.18);
   bodyGroup.add(cannonRim);
-  trackPart(cannonRim, new THREE.Vector3(-0.5, 0.9, 1.0));
+  trackPart(cannonRim, new THREE.Vector3(-0.5, 0.9, 1.0), true);
 
   const chestCore = new THREE.Mesh(cannonCoreGeo, coreMat);
   chestCore.position.set(0, 1.48, 1.16);
@@ -610,33 +696,63 @@ export function createTitanBossRig(
   bodyGroup.add(leviathanFinsGroup);
   trackPart(leviathanFinsGroup, new THREE.Vector3(0, 1.1, -0.8), true);
 
-  // Desert Serpent Articulated Whipping Tail
+  // Desert Serpent Articulated Whipping Tail (emerges visibly on +X flank and whips across +Z)
   const serpentTailGroup = new THREE.Group();
-  serpentTailGroup.position.set(0, 0.55, -1.15);
+  serpentTailGroup.position.set(1.22, 0.52, -0.08);
   const tailSegments: THREE.Group[] = [];
-  const tailSegGeo = new THREE.CylinderGeometry(0.42, 0.52, 1.05, 6);
-  const tailTipGeo = new THREE.ConeGeometry(0.36, 1.25, 5);
-  disposables.geometries.push(tailSegGeo, tailTipGeo);
+  const tailSegGeo = new THREE.CylinderGeometry(0.36, 0.48, 0.86, 10);
+  const tailBandGeo = new THREE.TorusGeometry(0.42, 0.08, 6, 12);
+  const tailRattleGeo = new THREE.SphereGeometry(0.24, 10, 8);
+  const tailTipGeo = new THREE.ConeGeometry(0.22, 0.95, 6);
+  disposables.geometries.push(tailSegGeo, tailBandGeo, tailRattleGeo, tailTipGeo);
   let tailParent: THREE.Object3D = serpentTailGroup;
-  for (let s = 0; s < 5; s++) {
+  for (let s = 0; s < 7; s++) {
+    const scaleFactor = 1 - s * 0.11;
+    const stepX = s === 0 ? 0 : 0.72 * (1 - (s - 1) * 0.095);
     const segPivot = new THREE.Group();
-    segPivot.position.set(0, 0.12, s === 0 ? 0 : -0.95);
-    const scaleFactor = 1 - s * 0.14;
-    const segMesh = new THREE.Mesh(
-      s === 4 ? tailTipGeo : tailSegGeo,
-      s % 2 === 0 ? armorMat : bodyMat,
-    );
-    segMesh.rotation.x = Math.PI / 2;
-    segMesh.scale.setScalar(scaleFactor);
-    segMesh.castShadow = true;
-    segPivot.add(segMesh);
+    segPivot.position.set(stepX, 0.03, 0);
+
+    if (s < 5) {
+      const segMesh = new THREE.Mesh(
+        tailSegGeo,
+        s % 2 === 0 ? bodyMat : serpentDarkBandMat,
+      );
+      segMesh.rotation.z = -Math.PI / 2;
+      segMesh.position.x = 0.34 * scaleFactor;
+      segMesh.scale.set(scaleFactor, scaleFactor, scaleFactor * 0.92);
+      segMesh.castShadow = true;
+      segPivot.add(segMesh);
+
+      const band = new THREE.Mesh(tailBandGeo, goldTrimMat);
+      band.rotation.y = Math.PI / 2;
+      band.position.x = 0.18 * scaleFactor;
+      band.scale.setScalar(scaleFactor * 0.95);
+      segPivot.add(band);
+    } else if (s === 5) {
+      // Golden segmented rattlesnake rattle
+      for (let rb = 0; rb < 3; rb++) {
+        const bead = new THREE.Mesh(tailRattleGeo, goldTrimMat);
+        bead.position.x = 0.14 + rb * 0.22;
+        bead.scale.set(0.95, 1.0 - rb * 0.14, 0.95 - rb * 0.12);
+        bead.castShadow = true;
+        segPivot.add(bead);
+      }
+    } else {
+      // Sharp glowing stinger tip
+      const tipMesh = new THREE.Mesh(tailTipGeo, coreMat);
+      tipMesh.rotation.z = -Math.PI / 2;
+      tipMesh.position.x = 0.42;
+      tipMesh.castShadow = true;
+      segPivot.add(tipMesh);
+    }
+
     tailParent.add(segPivot);
     tailSegments.push(segPivot);
     tailParent = segPivot;
   }
   serpentTailGroup.visible = false;
   bodyGroup.add(serpentTailGroup);
-  trackPart(serpentTailGroup, new THREE.Vector3(0.4, 0.8, -1.2), true);
+  trackPart(serpentTailGroup, new THREE.Vector3(0.95, 0.75, 0.4), true);
 
   // The Hydra Flanking Crystal Dragon Heads
   const hydraSideHeadsGroup = new THREE.Group();
@@ -719,7 +835,7 @@ export function createTitanBossRig(
     arm.add(knuckleCore);
 
     bodyGroup.add(arm);
-    trackPart(arm, new THREE.Vector3(side * 1.15, 0.75, 0.4));
+    trackPart(arm, new THREE.Vector3(side * 1.15, 0.75, 0.4), true);
     return arm;
   };
 
@@ -1006,41 +1122,283 @@ export function createTitanBossRig(
     }
   }
 
-  // --- 6. AZURE: Leviathan (Sea-Serpent Snout, Angler Lure Lantern, Gill Frills & Pectoral Fins) ---
+  // --- 6. AZURE: Leviathan (Pure Organic Sea-Serpent: Whirlpool Vortex, Coiled Serpent Body, Manta Wings & Predatory Sea-Dragon Head) ---
+  const leviathanHeadGroup = new THREE.Group();
+  leviathanHeadGroup.visible = false;
+  headGroup.add(leviathanHeadGroup);
+
+  const leviathanVortexGroup = new THREE.Group();
+  const leviathanTailGroup = new THREE.Group();
+  const leviathanPectoralWings: { group: THREE.Group; side: -1 | 1 }[] = [];
   {
-    const g = makeIslandFormGroup('azure');
-    const snoutGeo = new THREE.ConeGeometry(0.55, 1.35, 6);
+    // Custom predatory sea-dragon head mounted on headGroup (tilts on roars & stuns)
+    const craniumGeo = new THREE.ConeGeometry(0.76, 1.85, 10);
+    const snoutGeo = new THREE.ConeGeometry(0.54, 1.65, 10);
+    const lowerJawGeo = new THREE.ConeGeometry(0.44, 1.45, 8);
+    const fangGeo = new THREE.ConeGeometry(0.065, 0.34, 5);
     const lureStemCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 4.45, 0.2),
-      new THREE.Vector3(0, 5.25, 0.65),
-      new THREE.Vector3(0, 4.88, 1.35),
-      new THREE.Vector3(0, 4.35, 1.55),
+      new THREE.Vector3(0, 0.48, 0.12),
+      new THREE.Vector3(0, 1.28, 0.56),
+      new THREE.Vector3(0, 1.02, 1.32),
+      new THREE.Vector3(0, 0.58, 1.62),
     ]);
-    const lureStemGeo = new THREE.TubeGeometry(lureStemCurve, 12, 0.06, 6, false);
-    disposables.geometries.push(snoutGeo, lureStemGeo);
+    const lureStemGeo = new THREE.TubeGeometry(lureStemCurve, 14, 0.055, 8, false);
+    const cheekFrillGeo = new THREE.ConeGeometry(0.28, 1.35, 5);
+    const dragonHornCurve = (side: -1 | 1) =>
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.34, 0.36, -0.08),
+        new THREE.Vector3(side * 0.72, 0.92, -0.68),
+        new THREE.Vector3(side * 0.92, 1.35, -1.25),
+      ]);
+    const eyeSlitGeo = new THREE.SphereGeometry(0.18, 10, 8);
+    disposables.geometries.push(
+      craniumGeo,
+      snoutGeo,
+      lowerJawGeo,
+      fangGeo,
+      lureStemGeo,
+      cheekFrillGeo,
+      eyeSlitGeo,
+    );
 
-    const snout = new THREE.Mesh(snoutGeo, armorMat);
-    snout.position.set(0, 3.82, 1.02);
-    snout.rotation.x = Math.PI / 2.15;
-    snout.castShadow = true;
-    g.add(snout);
+    const cranium = new THREE.Mesh(craniumGeo, leviathanScaleMat);
+    cranium.rotation.x = Math.PI / 2 - 0.14;
+    cranium.scale.set(1.12, 1.05, 0.85);
+    cranium.position.set(0, 0.08, 0.05);
+    cranium.castShadow = true;
+    leviathanHeadGroup.add(cranium);
 
-    const lureStem = new THREE.Mesh(lureStemGeo, armorMat);
-    g.add(lureStem);
-    const lureBulb = new THREE.Mesh(smallSphereGeo, eyeMat);
-    lureBulb.position.set(0, 4.28, 1.56);
-    lureBulb.scale.setScalar(1.2);
-    g.add(lureBulb);
+    const upperSnout = new THREE.Mesh(snoutGeo, leviathanScaleMat);
+    upperSnout.position.set(0, 0.05, 0.92);
+    upperSnout.rotation.x = Math.PI / 2 + 0.08;
+    upperSnout.scale.set(1.05, 1.0, 0.68);
+    upperSnout.castShadow = true;
+    leviathanHeadGroup.add(upperSnout);
 
-    // Flared abyssal gill frills on head sides
+    const snoutCrest = new THREE.Mesh(cheekFrillGeo, leviathanBellyMat);
+    snoutCrest.position.set(0, 0.38, 0.72);
+    snoutCrest.rotation.x = -Math.PI / 2 + 0.25;
+    snoutCrest.scale.set(0.38, 0.9, 0.8);
+    leviathanHeadGroup.add(snoutCrest);
+
+    const lowerJaw = new THREE.Mesh(lowerJawGeo, leviathanBellyMat);
+    lowerJaw.position.set(0, -0.28, 0.78);
+    lowerJaw.rotation.x = Math.PI / 2 + 0.32;
+    lowerJaw.scale.set(0.95, 1.0, 0.55);
+    lowerJaw.castShadow = true;
+    leviathanHeadGroup.add(lowerJaw);
+
+    // Sharp glowing sea-serpent fangs along upper & lower jaws
     for (const side of [-1, 1] as const) {
       for (let f = 0; f < 3; f++) {
-        const frill = new THREE.Mesh(spikeGeo, coreMat);
-        frill.position.set(side * (0.95 + f * 0.14), 4.05 - f * 0.26, 0.1);
-        frill.rotation.z = side * -(1.05 + f * 0.18);
-        frill.scale.set(0.45, 0.75, 0.35);
-        g.add(frill);
+        const upperFang = new THREE.Mesh(fangGeo, pearlWhiteMat);
+        upperFang.position.set(side * (0.26 - f * 0.045), -0.1, 0.95 + f * 0.24);
+        upperFang.rotation.x = Math.PI;
+        leviathanHeadGroup.add(upperFang);
+
+        const lowerFang = new THREE.Mesh(fangGeo, pearlWhiteMat);
+        lowerFang.position.set(side * (0.21 - f * 0.04), -0.24, 0.86 + f * 0.22);
+        lowerFang.rotation.x = 0.25;
+        lowerFang.scale.setScalar(0.8);
+        leviathanHeadGroup.add(lowerFang);
       }
+
+      // Swept-back aquatic sea-dragon horns
+      const dHornGeo = new THREE.TubeGeometry(dragonHornCurve(side), 12, 0.11, 7, false);
+      disposables.geometries.push(dHornGeo);
+      const dHorn = new THREE.Mesh(dHornGeo, leviathanBellyMat);
+      dHorn.castShadow = true;
+      leviathanHeadGroup.add(dHorn);
+
+      // Glowing lateral serpent eye + armored brow ridge
+      const sEye = new THREE.Mesh(eyeSlitGeo, eyeMat);
+      sEye.position.set(side * 0.44, 0.12, 0.54);
+      sEye.scale.set(0.65, 0.58, 1.35);
+      sEye.rotation.y = side * 0.36;
+      leviathanHeadGroup.add(sEye);
+
+      // Flared bioluminescent cheek gill fins
+      for (let gIdx = 0; gIdx < 3; gIdx++) {
+        const gillFin = new THREE.Mesh(cheekFrillGeo, leviathanMembraneMat);
+        gillFin.position.set(side * (0.64 + gIdx * 0.12), 0.18 - gIdx * 0.2, -0.05 - gIdx * 0.06);
+        gillFin.rotation.z = side * -(1.1 + gIdx * 0.22);
+        gillFin.rotation.x = -0.25;
+        gillFin.scale.set(0.45, 0.85 - gIdx * 0.1, 0.24);
+        leviathanHeadGroup.add(gillFin);
+      }
+    }
+
+    // Abyssal glowing angler lure arching over forehead
+    const lureStem = new THREE.Mesh(lureStemGeo, leviathanBellyMat);
+    leviathanHeadGroup.add(lureStem);
+    const lureBulb = new THREE.Mesh(smallSphereGeo, eyeMat);
+    lureBulb.position.set(0, 0.54, 1.64);
+    lureBulb.scale.setScalar(1.15);
+    leviathanHeadGroup.add(lureBulb);
+
+    // Body Group inside islandFormGroups.azure (NOT in crumbleParts directly; its subparts are in crumbleParts)
+    const g = new THREE.Group();
+    g.visible = false;
+    bodyGroup.add(g);
+    islandFormGroups.azure = g;
+
+    // 1. Swirling Whirlpool Vortex Base at y = 0
+    leviathanVortexGroup.position.set(0, 0.08, 0);
+    g.add(leviathanVortexGroup);
+
+    const vortexRing1Geo = new THREE.TorusGeometry(2.15, 0.16, 10, 36);
+    const vortexRing2Geo = new THREE.TorusGeometry(1.55, 0.14, 10, 32);
+    const vortexConeGeo = new THREE.CylinderGeometry(1.95, 0.9, 0.72, 16, 1, true);
+    disposables.geometries.push(vortexRing1Geo, vortexRing2Geo, vortexConeGeo);
+
+    const vRing1 = new THREE.Mesh(vortexRing1Geo, leviathanMembraneMat);
+    vRing1.rotation.x = Math.PI / 2;
+    vRing1.position.y = 0.08;
+    leviathanVortexGroup.add(vRing1);
+
+    const vRing2 = new THREE.Mesh(vortexRing2Geo, leviathanBellyMat);
+    vRing2.rotation.x = Math.PI / 2;
+    vRing2.position.y = 0.28;
+    leviathanVortexGroup.add(vRing2);
+
+    const vSwirl = new THREE.Mesh(vortexConeGeo, leviathanScaleMat);
+    vSwirl.position.y = 0.22;
+    leviathanVortexGroup.add(vSwirl);
+
+    for (let w = 0; w < 6; w++) {
+      const wa = (w / 6) * Math.PI * 2;
+      const waveCrest = new THREE.Mesh(cheekFrillGeo, leviathanMembraneMat);
+      waveCrest.position.set(Math.cos(wa) * 2.05, 0.35, Math.sin(wa) * 2.05);
+      waveCrest.rotation.y = -wa;
+      waveCrest.rotation.z = -0.78;
+      waveCrest.scale.set(0.75, 0.85, 0.3);
+      leviathanVortexGroup.add(waveCrest);
+    }
+    trackPart(leviathanVortexGroup, new THREE.Vector3(0, 0.5, 0.4));
+
+    // 2. Muscular S-Curve Coiled Sea-Serpent Body & Hooded Chest Armor (replacing stone torso)
+    const serpentTorsoGroup = new THREE.Group();
+    g.add(serpentTorsoGroup);
+
+    const spineCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.95, 0.25, -0.85),
+      new THREE.Vector3(1.15, 0.75, -0.35),
+      new THREE.Vector3(0.45, 1.48, 0.25),
+      new THREE.Vector3(-0.35, 2.38, 0.05),
+      new THREE.Vector3(0, 3.35, 0.14),
+      new THREE.Vector3(0, 3.85, 0.16),
+    ]);
+    const spineGeo = new THREE.TubeGeometry(spineCurve, 34, 0.72, 12, false);
+    disposables.geometries.push(spineGeo);
+    const spineMesh = new THREE.Mesh(spineGeo, leviathanScaleMat);
+    spineMesh.castShadow = true;
+    spineMesh.receiveShadow = true;
+    serpentTorsoGroup.add(spineMesh);
+
+    // Tapered sculptural chest/neck collar segments + pale ventral seafoam belly plates
+    const chestCollarPoints = [
+      { y: 1.05, z: 0.45, rx: 1.08, ry: 0.34, rz: 0.86 },
+      { y: 1.52, z: 0.56, rx: 1.18, ry: 0.36, rz: 0.82 },
+      { y: 2.02, z: 0.42, rx: 1.06, ry: 0.34, rz: 0.76 },
+      { y: 2.52, z: 0.26, rx: 0.92, ry: 0.32, rz: 0.72 },
+      { y: 3.04, z: 0.18, rx: 0.76, ry: 0.3, rz: 0.66 },
+      { y: 3.52, z: 0.16, rx: 0.64, ry: 0.28, rz: 0.62 },
+    ];
+    const plateCylGeo = new THREE.CylinderGeometry(0.86, 0.94, 0.58, 12);
+    const bellyScaleGeo = new THREE.BoxGeometry(1.05, 0.32, 0.34);
+    disposables.geometries.push(plateCylGeo, bellyScaleGeo);
+
+    chestCollarPoints.forEach((pt, idx) => {
+      const seg = new THREE.Mesh(plateCylGeo, leviathanScaleMat);
+      seg.position.set(0, pt.y, pt.z - 0.15);
+      seg.scale.set(pt.rx, pt.ry * 2.2, pt.rz);
+      seg.castShadow = true;
+      serpentTorsoGroup.add(seg);
+
+      const belly = new THREE.Mesh(bellyScaleGeo, leviathanBellyMat);
+      belly.position.set(0, pt.y, pt.z + 0.36);
+      belly.scale.set(pt.rx * 0.82, 1.0, 1.0);
+      belly.rotation.x = -0.14;
+      serpentTorsoGroup.add(belly);
+
+      // Bioluminescent dorsal spine fins down the back
+      if (idx >= 1) {
+        const dorsalSpine = new THREE.Mesh(cheekFrillGeo, leviathanMembraneMat);
+        dorsalSpine.position.set(0, pt.y + 0.15, pt.z - 0.85);
+        dorsalSpine.rotation.x = -0.82;
+        dorsalSpine.scale.set(0.32, 0.95 + (idx % 2) * 0.25, 0.75);
+        serpentTorsoGroup.add(dorsalSpine);
+      }
+    });
+
+    // Glowing abyssal gill ribs flanking the upper serpent neck/chest
+    for (const side of [-1, 1] as const) {
+      for (let r = 0; r < 3; r++) {
+        const gill = new THREE.Mesh(bellyScaleGeo, coreMat);
+        gill.position.set(side * (0.95 - r * 0.06), 2.15 + r * 0.38, 0.28);
+        gill.rotation.y = side * 0.48;
+        gill.rotation.z = side * -0.24;
+        gill.scale.set(0.45, 0.32, 0.32);
+        serpentTorsoGroup.add(gill);
+      }
+    }
+    trackPart(serpentTorsoGroup, new THREE.Vector3(0.35, 0.9, 0.5));
+
+    // 3. Sweeping Coiled Serpent Tail & Forked Caudal Fin Fluke
+    leviathanTailGroup.position.set(-0.95, 0.35, -0.85);
+    g.add(leviathanTailGroup);
+
+    const tailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(-1.35, 0.35, -0.65),
+      new THREE.Vector3(-1.85, 1.25, -0.15),
+      new THREE.Vector3(-1.45, 2.25, 0.45),
+      new THREE.Vector3(-2.15, 3.05, 0.2),
+    ]);
+    const tailBodyGeo = new THREE.TubeGeometry(tailCurve, 26, 0.36, 10, false);
+    const flukeFinGeo = new THREE.ConeGeometry(0.45, 1.45, 5);
+    disposables.geometries.push(tailBodyGeo, flukeFinGeo);
+
+    const tailMesh = new THREE.Mesh(tailBodyGeo, leviathanScaleMat);
+    tailMesh.castShadow = true;
+    leviathanTailGroup.add(tailMesh);
+
+    const flukeTop = new THREE.Mesh(flukeFinGeo, leviathanMembraneMat);
+    flukeTop.position.set(-2.32, 3.45, 0.16);
+    flukeTop.rotation.z = 0.42;
+    flukeTop.scale.set(0.35, 1.05, 0.95);
+    leviathanTailGroup.add(flukeTop);
+
+    const flukeBot = new THREE.Mesh(flukeFinGeo, leviathanMembraneMat);
+    flukeBot.position.set(-2.45, 2.85, 0.24);
+    flukeBot.rotation.z = 1.65;
+    flukeBot.scale.set(0.32, 0.88, 0.85);
+    leviathanTailGroup.add(flukeBot);
+    trackPart(leviathanTailGroup, new THREE.Vector3(-1.1, 0.85, -0.7));
+
+    // 4. Twin Flaring Manta-Wing Pectoral Fins flanking the chest
+    for (const side of [-1, 1] as const) {
+      const wingPivot = new THREE.Group();
+      wingPivot.position.set(side * 0.96, 2.38, 0.16);
+      wingPivot.rotation.z = side * 0.15;
+      wingPivot.rotation.y = side * -0.22;
+
+      const pectoralWing = createWingMesh(2.55, 1.25, leviathanMembraneMat, disposables);
+      if (side === -1) {
+        pectoralWing.scale.x = -1;
+      }
+      wingPivot.add(pectoralWing);
+
+      // Armored fin leading-edge bone spine
+      const boneSpine = new THREE.Mesh(cheekFrillGeo, leviathanBellyMat);
+      boneSpine.position.set(side * 1.15, 0.38, 0.04);
+      boneSpine.rotation.z = side * -1.18;
+      boneSpine.scale.set(0.34, 1.65, 0.34);
+      wingPivot.add(boneSpine);
+
+      g.add(wingPivot);
+      leviathanPectoralWings.push({ group: wingPivot, side });
+      trackPart(wingPivot, new THREE.Vector3(side * 1.25, 0.95, 0.2));
     }
   }
 
@@ -1108,56 +1466,276 @@ export function createTitanBossRig(
     }
   }
 
-  // --- 8. SUNSTONE: Desert Serpent (Flared Cobra Hood, Golden Solar Disc Crown & Whipping Tail) ---
+  // --- 8. SUNSTONE: Desert Serpent (Full Coiled Cobra Body, Fanged Viper Head, Flared Hood & Solar Crown) ---
+  const serpentHeadGroup = new THREE.Group();
+  serpentHeadGroup.visible = false;
+  headGroup.add(serpentHeadGroup);
+  const serpentTongueGroup = new THREE.Group();
+  serpentTongueGroup.position.set(0, -0.24, 1.34);
+  serpentHeadGroup.add(serpentTongueGroup);
+
   {
-    const g = makeIslandFormGroup('sunstone');
+    // 1. Viper Head inside headGroup (tracks stun/idle/attack head animations automatically)
+    const viperCraniumGeo = new THREE.CylinderGeometry(0.58, 0.78, 0.96, 6);
+    const viperSnoutGeo = new THREE.ConeGeometry(0.64, 1.28, 6);
+    const viperJawGeo = new THREE.BoxGeometry(0.84, 0.24, 1.22);
+    const fangGeo = new THREE.ConeGeometry(0.085, 0.42, 6);
+    const tongueStemGeo = new THREE.CylinderGeometry(0.032, 0.04, 0.56, 6);
+    const tongueForkGeo = new THREE.ConeGeometry(0.032, 0.28, 5);
+    const serpentEyeSlitGeo = new THREE.SphereGeometry(0.18, 10, 8);
+    const pupilSlitGeo = new THREE.BoxGeometry(0.055, 0.22, 0.08);
+    const sunDiscGeo = new THREE.CylinderGeometry(0.54, 0.54, 0.16, 18);
+    const discRimGeo = new THREE.TorusGeometry(0.62, 0.075, 8, 22);
+    disposables.geometries.push(
+      viperCraniumGeo,
+      viperSnoutGeo,
+      viperJawGeo,
+      fangGeo,
+      tongueStemGeo,
+      tongueForkGeo,
+      serpentEyeSlitGeo,
+      pupilSlitGeo,
+      sunDiscGeo,
+      discRimGeo,
+    );
+
+    const viperCranium = new THREE.Mesh(viperCraniumGeo, serpentScaleMat);
+    viperCranium.position.set(0, 0.08, 0.05);
+    viperCranium.scale.set(1.24, 0.58, 1.22);
+    viperCranium.castShadow = true;
+    serpentHeadGroup.add(viperCranium);
+
+    const viperSnout = new THREE.Mesh(viperSnoutGeo, serpentScaleMat);
+    viperSnout.rotation.x = Math.PI / 2;
+    viperSnout.position.set(0, 0.06, 0.78);
+    viperSnout.scale.set(1.06, 1.0, 0.54);
+    viperSnout.castShadow = true;
+    serpentHeadGroup.add(viperSnout);
+
+    const upperJawTrim = new THREE.Mesh(viperSnoutGeo, serpentDarkBandMat);
+    upperJawTrim.rotation.x = Math.PI / 2;
+    upperJawTrim.position.set(0, 0.18, 0.72);
+    upperJawTrim.scale.set(0.75, 0.85, 0.34);
+    serpentHeadGroup.add(upperJawTrim);
+
+    const lowerJaw = new THREE.Mesh(viperJawGeo, serpentBellyMat);
+    lowerJaw.position.set(0, -0.32, 0.58);
+    lowerJaw.rotation.x = 0.28;
+    lowerJaw.castShadow = true;
+    serpentHeadGroup.add(lowerJaw);
+
+    for (const side of [-1, 1] as const) {
+      // Angled brow ridge
+      const brow = new THREE.Mesh(viperJawGeo, serpentDarkBandMat);
+      brow.position.set(side * 0.42, 0.25, 0.52);
+      brow.scale.set(0.45, 0.58, 0.52);
+      brow.rotation.z = side * -0.28;
+      brow.rotation.y = side * 0.32;
+      serpentHeadGroup.add(brow);
+
+      // Glowing serpent eye + vertical viper pupil slit
+      const sEye = new THREE.Mesh(serpentEyeSlitGeo, eyeMat);
+      sEye.position.set(side * 0.44, 0.1, 0.62);
+      sEye.scale.set(0.7, 0.62, 1.25);
+      sEye.rotation.y = side * 0.36;
+      serpentHeadGroup.add(sEye);
+
+      const pupil = new THREE.Mesh(pupilSlitGeo, obsidianMat);
+      pupil.position.set(side * 0.5, 0.1, 0.74);
+      pupil.rotation.y = side * 0.36;
+      serpentHeadGroup.add(pupil);
+
+      // Curved ivory fangs
+      const fang = new THREE.Mesh(fangGeo, serpentFangMat);
+      fang.position.set(side * 0.26, -0.15, 1.06);
+      fang.rotation.x = Math.PI + 0.18;
+      serpentHeadGroup.add(fang);
+    }
+
+    // Forked crimson serpent tongue
+    const tStem = new THREE.Mesh(tongueStemGeo, serpentTongueMat);
+    tStem.rotation.x = Math.PI / 2;
+    tStem.position.set(0, 0, 0.22);
+    serpentTongueGroup.add(tStem);
+    for (const side of [-1, 1] as const) {
+      const tFork = new THREE.Mesh(tongueForkGeo, serpentTongueMat);
+      tFork.position.set(side * 0.08, -0.02, 0.56);
+      tFork.rotation.x = Math.PI / 2;
+      tFork.rotation.z = side * -0.45;
+      serpentTongueGroup.add(tFork);
+    }
+
+    // Flared King Cobra Hood framing neck & head
     const hoodShape = new THREE.Shape();
-    hoodShape.moveTo(0, -0.95);
-    hoodShape.quadraticCurveTo(1.65, -0.5, 1.55, 0.65);
-    hoodShape.quadraticCurveTo(1.15, 1.35, 0, 1.42);
-    hoodShape.quadraticCurveTo(-1.15, 1.35, -1.55, 0.65);
-    hoodShape.quadraticCurveTo(-1.65, -0.5, 0, -0.95);
+    hoodShape.moveTo(0, -1.25);
+    hoodShape.quadraticCurveTo(1.75, -0.65, 1.65, 0.48);
+    hoodShape.quadraticCurveTo(1.22, 1.18, 0, 1.26);
+    hoodShape.quadraticCurveTo(-1.22, 1.18, -1.65, 0.48);
+    hoodShape.quadraticCurveTo(-1.75, -0.65, 0, -1.25);
 
     const hoodGeo = new THREE.ExtrudeGeometry(hoodShape, {
-      depth: 0.24,
+      depth: 0.22,
       bevelEnabled: true,
       bevelThickness: 0.06,
       bevelSize: 0.05,
       bevelSegments: 2,
       curveSegments: 16,
     });
-    hoodGeo.translate(0, 0, -0.12);
+    hoodGeo.translate(0, 0, -0.11);
     hoodGeo.computeVertexNormals();
-    const sunDiscGeo = new THREE.CylinderGeometry(0.58, 0.58, 0.16, 18);
-    disposables.geometries.push(hoodGeo, sunDiscGeo);
+    disposables.geometries.push(hoodGeo);
 
-    const cobraHood = new THREE.Mesh(hoodGeo, goldTrimMat);
-    cobraHood.position.set(0, 3.85, -0.12);
+    const cobraHood = new THREE.Mesh(hoodGeo, serpentScaleMat);
+    cobraHood.position.set(0, -0.22, -0.34);
     cobraHood.castShadow = true;
-    g.add(cobraHood);
+    serpentHeadGroup.add(cobraHood);
 
-    // Inner cobra hood ribs
+    const cobraHoodInner = new THREE.Mesh(hoodGeo, serpentBellyMat);
+    cobraHoodInner.position.set(0, -0.24, -0.22);
+    cobraHoodInner.scale.set(0.84, 0.84, 0.45);
+    serpentHeadGroup.add(cobraHoodInner);
+
     for (const side of [-1, 1] as const) {
-      const rib = new THREE.Mesh(branchGeo, coreMat);
-      rib.position.set(side * 0.92, 3.85, 0.05);
-      rib.rotation.z = side * -0.25;
-      rib.scale.set(0.7, 1.25, 0.7);
-      g.add(rib);
+      const hoodTrim = new THREE.Mesh(branchGeo, goldTrimMat);
+      hoodTrim.position.set(side * 1.12, -0.15, -0.18);
+      hoodTrim.rotation.z = side * -0.24;
+      hoodTrim.scale.set(0.55, 1.25, 0.55);
+      serpentHeadGroup.add(hoodTrim);
+
+      const hoodSpot = new THREE.Mesh(smallSphereGeo, coreMat);
+      hoodSpot.position.set(side * 0.92, 0.14, -0.12);
+      hoodSpot.scale.set(1.1, 1.35, 0.4);
+      serpentHeadGroup.add(hoodSpot);
     }
 
-    // Pharaonic Solar Disc & Uraeus Serpent Crown
+    // Pharaonic Solar Disc & Crown above forehead
     const sunDisc = new THREE.Mesh(sunDiscGeo, eyeMat);
-    sunDisc.position.set(0, 5.15, 0.22);
+    sunDisc.position.set(0, 1.24, 0.04);
     sunDisc.rotation.x = Math.PI / 2;
-    g.add(sunDisc);
+    serpentHeadGroup.add(sunDisc);
 
-    const discRim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.64, 0.07, 8, 20),
-      goldTrimMat,
+    const discRim = new THREE.Mesh(discRimGeo, goldTrimMat);
+    discRim.position.set(0, 1.24, 0.04);
+    serpentHeadGroup.add(discRim);
+
+    // 2. Coiled Muscular Snake Body inside islandFormGroups.sunstone (no boxy torso/arms)
+    const g = makeIslandFormGroup('sunstone');
+
+    // Grounded Desert Sand Dune Nest at y = 0
+    const sandProfile = [
+      new THREE.Vector2(0.0, 0.48),
+      new THREE.Vector2(1.05, 0.42),
+      new THREE.Vector2(1.85, 0.16),
+      new THREE.Vector2(2.45, -0.08),
+      new THREE.Vector2(2.58, -0.38),
+      new THREE.Vector2(0.0, -0.38),
+    ];
+    const sandMoundGeo = new THREE.LatheGeometry(sandProfile, 18);
+    const duneRingGeo = new THREE.TorusGeometry(2.05, 0.18, 8, 28);
+    disposables.geometries.push(sandMoundGeo, duneRingGeo);
+
+    const sandNestGroup = new THREE.Group();
+    const sandMound = new THREE.Mesh(sandMoundGeo, serpentSandMat);
+    sandMound.receiveShadow = true;
+    sandMound.castShadow = true;
+    sandNestGroup.add(sandMound);
+    const duneRing = new THREE.Mesh(duneRingGeo, goldTrimMat);
+    duneRing.rotation.x = Math.PI / 2;
+    duneRing.position.y = 0.08;
+    duneRing.scale.set(1.05, 1.05, 0.5);
+    sandNestGroup.add(duneRing);
+    g.add(sandNestGroup);
+    trackPart(sandNestGroup, new THREE.Vector3(0, -0.25, 0.35));
+
+    // Coiled Lower Serpent Trunk + Upright Cobra S-Curve Neck
+    const coilBodyGroup = new THREE.Group();
+    g.add(coilBodyGroup);
+
+    const baseCoilCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(1.22, 0.52, -0.08),
+      new THREE.Vector3(0.88, 0.48, 1.15),
+      new THREE.Vector3(-0.92, 0.54, 1.08),
+      new THREE.Vector3(-1.48, 0.68, -0.28),
+      new THREE.Vector3(-0.52, 0.88, -1.24),
+      new THREE.Vector3(1.02, 1.06, -0.82),
+      new THREE.Vector3(0.42, 1.56, 0.24),
+    ]);
+    const neckCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.42, 1.52, 0.24),
+      new THREE.Vector3(-0.22, 2.15, 0.36),
+      new THREE.Vector3(-0.08, 2.86, 0.24),
+      new THREE.Vector3(0, 3.45, 0.18),
+      new THREE.Vector3(0, 3.85, 0.18),
+    ]);
+    const baseCoilGeo = new THREE.TubeGeometry(baseCoilCurve, 44, 0.58, 12, false);
+    const neckGeo = new THREE.TubeGeometry(neckCurve, 28, 0.54, 12, false);
+    const neckBandGeo = new THREE.TorusGeometry(0.56, 0.09, 6, 14);
+    const bellyScuteGeo = new THREE.BoxGeometry(0.92, 0.28, 0.34);
+    const solarCollarGeo = new THREE.TorusGeometry(0.76, 0.11, 8, 22);
+    disposables.geometries.push(
+      baseCoilGeo,
+      neckGeo,
+      neckBandGeo,
+      bellyScuteGeo,
+      solarCollarGeo,
     );
-    disposables.geometries.push(discRim.geometry);
-    discRim.position.set(0, 5.15, 0.22);
-    g.add(discRim);
+
+    const baseCoilMesh = new THREE.Mesh(baseCoilGeo, serpentScaleMat);
+    baseCoilMesh.castShadow = true;
+    baseCoilMesh.receiveShadow = true;
+    coilBodyGroup.add(baseCoilMesh);
+
+    // Dark viper cross-bands along the coiled lower body
+    for (let b = 0; b < 9; b++) {
+      const t = 0.08 + b * 0.1;
+      const pt = baseCoilCurve.getPoint(t);
+      const tangent = baseCoilCurve.getTangent(t);
+      const band = new THREE.Mesh(neckBandGeo, b % 2 === 0 ? serpentDarkBandMat : goldTrimMat);
+      band.position.copy(pt);
+      band.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
+      band.scale.setScalar(1.06);
+      coilBodyGroup.add(band);
+    }
+    trackPart(coilBodyGroup, new THREE.Vector3(-0.6, 0.55, 0.45));
+
+    // Upright Cobra Chest/Neck with Golden Belly Scutes & Solar Collar
+    const serpentNeckGroup = new THREE.Group();
+    g.add(serpentNeckGroup);
+
+    const neckMesh = new THREE.Mesh(neckGeo, serpentScaleMat);
+    neckMesh.castShadow = true;
+    neckMesh.receiveShadow = true;
+    serpentNeckGroup.add(neckMesh);
+
+    const bellyPoints = [
+      { x: 0.25, y: 1.48, z: 0.68, sx: 1.05 },
+      { x: 0.04, y: 1.9, z: 0.72, sx: 1.12 },
+      { x: -0.1, y: 2.34, z: 0.68, sx: 1.04 },
+      { x: -0.06, y: 2.78, z: 0.58, sx: 0.94 },
+      { x: 0, y: 3.22, z: 0.48, sx: 0.84 },
+    ];
+    bellyPoints.forEach((bp, idx) => {
+      const scute = new THREE.Mesh(
+        bellyScuteGeo,
+        idx % 2 === 0 ? serpentBellyMat : goldTrimMat,
+      );
+      scute.position.set(bp.x, bp.y, bp.z);
+      scute.scale.set(bp.sx, 1.0, 0.85);
+      scute.rotation.x = -0.16;
+      serpentNeckGroup.add(scute);
+
+      const dorsalRidge = new THREE.Mesh(spikeGeo, serpentDarkBandMat);
+      dorsalRidge.position.set(bp.x * 0.5, bp.y + 0.08, bp.z - 0.95);
+      dorsalRidge.rotation.x = -0.78;
+      dorsalRidge.scale.set(0.35, 0.65, 0.35);
+      serpentNeckGroup.add(dorsalRidge);
+    });
+
+    // Golden Pharaonic Collar framing the glowing solar chestCore at (0, 1.48, 1.16)
+    const solarCollar = new THREE.Mesh(solarCollarGeo, goldTrimMat);
+    solarCollar.position.set(0, 1.48, 1.08);
+    serpentNeckGroup.add(solarCollar);
+    trackPart(serpentNeckGroup, new THREE.Vector3(0.2, 1.05, 0.6));
   }
 
   // --- 9. CLOUDHAVEN: Storm Seraph (6 Layered Angelic Wings, Radiant Tilted Halo & Lance Crest) ---
@@ -1680,9 +2258,15 @@ export function createTitanBossRig(
   return {
     root,
     bodyGroup,
+    daisMesh: dais,
+    plinthMesh: plinth,
     torsoMesh,
     chestGroup,
+    chestPlateMesh: chestPlate,
     headGroup,
+    skullMesh,
+    leftEyeMesh: leftEye,
+    rightEyeMesh: rightEye,
     defaultBrowAndHornsGroup,
     leftArm,
     rightArm,
@@ -1699,7 +2283,14 @@ export function createTitanBossRig(
     crumbleParts,
     debrisChunks,
     mouthGlowMesh,
+    cannonRimMesh: cannonRim,
     leviathanFinsGroup,
+    leviathanHeadGroup,
+    leviathanVortexGroup,
+    leviathanTailGroup,
+    leviathanPectoralWings,
+    serpentHeadGroup,
+    serpentTongueGroup,
     serpentTailGroup,
     tailSegments,
     hydraSideHeadsGroup,
@@ -1729,7 +2320,7 @@ const BOSS_PROPORTIONS: Record<IslandId, BossProportionProfile> = {
   sakura: { torso: [0.84, 1.08, 0.84], chest: [0.88, 0.96, 0.9], head: [0.92, 0.96, 0.92], arms: [0.88, 1.0, 0.88], showDefaultHorns: false },
   frost: { torso: [1.08, 1.16, 1.04], chest: [1.06, 1.12, 1.04], head: [0.98, 1.08, 0.98], arms: [1.04, 1.1, 1.04], showDefaultHorns: false },
   volcanic: { torso: [1.12, 1.04, 1.12], chest: [1.1, 1.05, 1.06], head: [1.06, 1.02, 1.06], arms: [1.14, 1.08, 1.14], showDefaultHorns: false },
-  azure: { torso: [0.9, 1.06, 1.12], chest: [0.94, 0.98, 1.06], head: [0.92, 0.92, 1.14], arms: [0.92, 1.06, 0.96], showDefaultHorns: false },
+  azure: { torso: [1.0, 1.0, 1.0], chest: [1.0, 1.0, 1.0], head: [1.06, 1.06, 1.08], arms: [1.0, 1.0, 1.0], showDefaultHorns: false },
   mycelium: { torso: [0.96, 0.9, 0.96], chest: [0.92, 0.88, 0.92], head: [0.9, 0.88, 0.9], arms: [0.94, 0.92, 0.94], showDefaultHorns: false },
   sunstone: { torso: [0.94, 1.06, 0.94], chest: [0.96, 1.0, 0.95], head: [0.94, 1.02, 0.94], arms: [0.95, 1.02, 0.95], showDefaultHorns: false },
   cloudhaven: { torso: [0.86, 1.1, 0.86], chest: [0.92, 1.02, 0.92], head: [0.94, 1.0, 0.94], arms: [0.92, 1.05, 0.92], showDefaultHorns: false },
@@ -1751,9 +2342,27 @@ export function applyTitanBossTheme(
   rig.eyeMat.emissive.setHex(island.boss.eyeHex);
   rig.crackGlowMat.emissive.setHex(island.boss.coreHex);
 
+  const isLeviathan = island.id === 'azure';
+  const isDesertSerpent = island.id === 'sunstone';
   const isTwilight = island.id === 'twilight';
-  rig.leviathanFinsGroup.visible = island.id === 'azure' || isTwilight;
-  rig.serpentTailGroup.visible = island.id === 'sunstone' || isTwilight;
+  const hideGolemBase = isLeviathan || isDesertSerpent;
+
+  // Hide boxy stone golem base meshes on Azure Leviathan & Sunstone Desert Serpent
+  rig.daisMesh.visible = !hideGolemBase;
+  rig.plinthMesh.visible = !hideGolemBase;
+  rig.torsoMesh.visible = !hideGolemBase;
+  rig.chestPlateMesh.visible = !hideGolemBase;
+  rig.skullMesh.visible = !hideGolemBase;
+  rig.leftEyeMesh.visible = !hideGolemBase;
+  rig.rightEyeMesh.visible = !hideGolemBase;
+  rig.leftArm.visible = !hideGolemBase;
+  rig.rightArm.visible = !hideGolemBase;
+  rig.cannonRimMesh.visible = !isDesertSerpent;
+  rig.leviathanHeadGroup.visible = isLeviathan;
+  rig.serpentHeadGroup.visible = isDesertSerpent;
+
+  rig.leviathanFinsGroup.visible = isTwilight;
+  rig.serpentTailGroup.visible = isDesertSerpent || isTwilight;
   rig.hydraSideHeadsGroup.visible = island.id === 'prism' || isTwilight;
   rig.mouthGlowMesh.visible = island.id === 'volcanic' || isTwilight;
 
@@ -1815,6 +2424,26 @@ export function animateTitanBossSpecialParts(
   if (rig.islandFormGroups.tidal.visible) {
     rig.tidalBeaconLensGroup.rotation.y += dt * 2.2;
     rig.tidalHelmWheel.rotation.z += dt * 0.72;
+  }
+
+  // Azure Leviathan aquatic animation: churning whirlpool, manta pectoral wings & sweeping tail
+  if (rig.islandFormGroups.azure.visible) {
+    rig.leviathanVortexGroup.rotation.y += dt * 2.1;
+    rig.leviathanTailGroup.rotation.y = Math.sin(elapsed * 2.3) * 0.24;
+    rig.leviathanTailGroup.rotation.z = Math.cos(elapsed * 1.9) * 0.08;
+    for (const pw of rig.leviathanPectoralWings) {
+      pw.group.rotation.y = pw.side * (-0.24 + Math.sin(elapsed * 2.8) * 0.22);
+      pw.group.rotation.z = pw.side * (0.15 + Math.cos(elapsed * 2.4) * 0.12);
+    }
+  }
+
+  // Sunstone Desert Serpent tongue flick
+  if (rig.islandFormGroups.sunstone.visible) {
+    const flickBurst = Math.pow(Math.max(0, Math.sin(elapsed * 2.1)), 6);
+    const tongueOut = flickBurst * (0.55 + 0.45 * Math.sin(elapsed * 42));
+    rig.serpentTongueGroup.position.z = 1.18 + tongueOut * 0.28;
+    rig.serpentTongueGroup.scale.z = 0.55 + tongueOut * 0.75;
+    rig.serpentTongueGroup.rotation.x = Math.sin(elapsed * 28) * 0.18 * flickBurst;
   }
 
   // Twilight arcane ring spins

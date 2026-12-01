@@ -2,24 +2,55 @@ import React from 'react';
 import {
   ArrowUp,
   Clock,
+  Flame,
   Gem,
+  Heart,
   Infinity as InfinityIcon,
+  Magnet,
   Pause,
   RotateCcw,
   RotateCw,
+  Settings,
   Shield,
   Skull,
   Snowflake,
   Volume2,
   VolumeX,
+  Zap,
 } from 'lucide-react';
-import { getIslandSpec, POWERUP_SPECS } from '../game/catalog';
+import { getIslandSpec, getPowerupSpec } from '../game/catalog';
+import {
+  getLocalizedBoss,
+  getLocalizedBossAlert,
+  getLocalizedPowerup,
+  getLocalizedShapeLabel,
+  getUiStrings,
+} from '../game/i18n';
 import {
   HudSnapshot,
   PowerupType,
   SHAPE_SPECS,
 } from '../game/types';
 import { GemCoinIcon, ShapeGlyph, ShieldHeartIcon } from './ShapeIcons';
+
+function getPowerupIconComponent(id: PowerupType) {
+  switch (id) {
+    case 'shield':
+      return Shield;
+    case 'doubleCoins':
+      return Gem;
+    case 'slowTime':
+      return Clock;
+    case 'shatter':
+      return Zap;
+    case 'heartSurge':
+      return Heart;
+    case 'focusSurge':
+      return Flame;
+    case 'gemMagnet':
+      return Magnet;
+  }
+}
 
 export interface TapRipple {
   id: number;
@@ -35,10 +66,11 @@ interface GameHudProps {
   tapSide: { side: 'left' | 'right'; seq: number } | null;
   ripples: TapRipple[];
   onToggleMute: () => void;
+  onOpenSettings: () => void;
   onPause: () => void;
   onActivatePowerup: (typeOrSlot: PowerupType | number) => void;
   onSpaceAction: () => void;
-  onHoldShieldChange: (holding: boolean) => void;
+  onRepelParry: () => void;
 }
 
 export const GameHud: React.FC<GameHudProps> = ({
@@ -47,14 +79,19 @@ export const GameHud: React.FC<GameHudProps> = ({
   tapSide,
   ripples,
   onToggleMute,
+  onOpenSettings,
   onPause,
   onActivatePowerup,
   onSpaceAction,
-  onHoldShieldChange,
+  onRepelParry,
 }) => {
+  const lang = hud.settings.language;
+  const ui = getUiStrings(lang);
   const showTurnHints = hud.phase === 'playing' && hud.turnCount < 3;
   const stunSpec = hud.bossStunShape ? SHAPE_SPECS[hud.bossStunShape] : null;
   const activeIsland = getIslandSpec(hud.activeIsland);
+  const localizedBoss = getLocalizedBoss(lang, activeIsland.id, activeIsland.boss);
+  const localizedBossAlert = getLocalizedBossAlert(lang, hud.bossAlertText);
   const isCutscene =
     hud.phase === 'boss_cutscene' || hud.phase === 'boss_defeat_cutscene';
   const showIntroFlash =
@@ -68,29 +105,56 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   const prevBossHpRef = React.useRef(hud.bossHp);
   const [bossHitPulsing, setBossHitPulsing] = React.useState(false);
+  const bossHpPct = Math.max(
+    0,
+    Math.min(100, (hud.bossHp / Math.max(1, hud.bossMaxHp)) * 100),
+  );
+  const [delayedBossHpPct, setDelayedBossHpPct] = React.useState(bossHpPct);
 
   React.useEffect(() => {
     if (hud.bossHp < prevBossHpRef.current) {
       setBossHitPulsing(true);
       const t = window.setTimeout(() => setBossHitPulsing(false), 380);
+      const trailTimer = window.setTimeout(() => setDelayedBossHpPct(bossHpPct), 260);
+      prevBossHpRef.current = hud.bossHp;
+      return () => {
+        clearTimeout(t);
+        clearTimeout(trailTimer);
+      };
+    }
+    setDelayedBossHpPct(bossHpPct);
+    prevBossHpRef.current = hud.bossHp;
+  }, [hud.bossHp, bossHpPct]);
+
+  const prevDamageSeqRef = React.useRef(hud.damagePulseSeq);
+  const [damageVignetteOn, setDamageVignetteOn] = React.useState(false);
+
+  React.useEffect(() => {
+    if (
+      hud.damagePulseSeq > prevDamageSeqRef.current &&
+      hud.settings.damageEffects
+    ) {
+      setDamageVignetteOn(true);
+      prevDamageSeqRef.current = hud.damagePulseSeq;
+      const t = window.setTimeout(() => setDamageVignetteOn(false), 340);
       return () => clearTimeout(t);
     }
-    prevBossHpRef.current = hud.bossHp;
-  }, [hud.bossHp]);
+    prevDamageSeqRef.current = hud.damagePulseSeq;
+  }, [hud.damagePulseSeq, hud.settings.damageEffects]);
 
   const comboTierColor =
     hud.multiplier >= 5
-      ? 'text-rose-400'
+      ? 'text-rose-300 drop-shadow-[0_0_12px_rgba(244,63,94,0.8)]'
       : hud.multiplier >= 4
-        ? 'text-amber-300'
+        ? 'text-amber-300 drop-shadow-[0_0_12px_rgba(251,191,36,0.75)]'
         : hud.multiplier >= 3
-          ? 'text-cyan-300'
+          ? 'text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.7)]'
           : hud.multiplier >= 2
-            ? 'text-lime-300'
+            ? 'text-lime-300 drop-shadow-[0_0_8px_rgba(163,230,53,0.6)]'
             : 'text-white';
 
   const comboScaleStyle = {
-    fontSize: `${Math.min(24, 14 + hud.multiplier * 2)}px`,
+    fontSize: `${Math.min(26, 15 + hud.multiplier * 2)}px`,
   };
 
   const progressPct =
@@ -134,6 +198,18 @@ export const GameHud: React.FC<GameHudProps> = ({
         ))}
       </div>
 
+      {/* Red Damage Vignette Overlay (gated by Display -> Damage Effects) */}
+      {hud.settings.damageEffects && damageVignetteOn && (
+        <div
+          className="pointer-events-none fixed inset-0 z-30 transition-opacity duration-300"
+          style={{
+            background:
+              'radial-gradient(circle at center, rgba(239,68,68,0) 46%, rgba(239,68,68,0.42) 86%, rgba(185,28,28,0.72) 100%)',
+          }}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Subtle tap-feedback edge flash on left or right side */}
       {tapSide && hud.phase === 'playing' && (
         <div
@@ -150,11 +226,11 @@ export const GameHud: React.FC<GameHudProps> = ({
       {isCutscene && (
         <>
           <div
-            className="pointer-events-none fixed inset-x-0 top-0 z-20 h-11 sm:h-14 bg-black/95 border-b border-amber-400/25 shadow-xl"
+            className="pointer-events-none fixed inset-x-0 top-0 z-20 h-11 sm:h-14 bg-gradient-to-b from-black via-slate-950/95 to-slate-950/90 border-b border-amber-400/35 shadow-[0_8px_24px_rgba(0,0,0,0.85)]"
             aria-hidden="true"
           />
           <div
-            className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-11 sm:h-14 bg-black/95 border-t border-amber-400/25 shadow-xl"
+            className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-11 sm:h-14 bg-gradient-to-t from-black via-slate-950/95 to-slate-950/90 border-t border-amber-400/35 shadow-[0_-8px_24px_rgba(0,0,0,0.85)]"
             aria-hidden="true"
           />
           {(showIntroFlash || showDefeatFlash) && (
@@ -172,11 +248,11 @@ export const GameHud: React.FC<GameHudProps> = ({
         <div className="flex flex-col gap-1 sm:gap-1.5 justify-self-start">
           {hud.phase === 'title' ? (
             <div
-              className="flex h-9 sm:h-11 items-center gap-1.5 sm:gap-2 rounded-xl bg-slate-900/85 border border-white/25 px-2.5 sm:px-3 text-white shadow-sm"
-              aria-label={`Gems: ${hud.coins}`}
+              className="relic-hud-btn flex h-9 sm:h-11 items-center gap-1.5 sm:gap-2 rounded-xl border border-cyan-300/35 px-2.5 sm:px-3.5 text-white"
+              aria-label={`${ui.gems}: ${hud.coins}`}
             >
-              <GemCoinIcon size={16} />
-              <span className="font-num text-xs sm:text-base font-bold leading-none">
+              <GemCoinIcon size={17} />
+              <span className="font-num text-xs sm:text-base font-extrabold tracking-tight text-cyan-100 leading-none">
                 {hud.coins}
               </span>
             </div>
@@ -184,13 +260,13 @@ export const GameHud: React.FC<GameHudProps> = ({
             <>
               {hud.isTutorialUnlimitedHearts ? (
                 <div
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900/80 border border-emerald-400/40 px-2.5 py-1.5 text-white shadow-sm"
-                  aria-label="Tutorial: Unlimited Shields"
+                  className="relic-hud-btn inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/45 px-2.5 py-1.5 text-white"
+                  aria-label={ui.tutorial}
                 >
                   <ShieldHeartIcon active compact />
                   <InfinityIcon className="w-4 h-4 text-emerald-300" />
                   <span className="text-[11px] font-bold text-emerald-200 whitespace-nowrap">
-                    Tutorial
+                    {ui.tutorial}
                   </span>
                 </div>
               ) : (
@@ -200,7 +276,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                       ? 'grid grid-cols-5 gap-0.5 sm:gap-1'
                       : 'flex items-center gap-1 sm:gap-1.5'
                   }
-                  aria-label={`Shields remaining: ${hud.hearts} of ${hud.maxHearts}`}
+                  aria-label={`${hud.hearts}/${hud.maxHearts}`}
                 >
                   {Array.from({ length: hud.maxHearts }).map((_, idx) => (
                     <ShieldHeartIcon
@@ -224,7 +300,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                     {hud.multiplier}x
                   </span>
                   <span className="text-xs font-semibold text-white/95 font-num">
-                    Combo {hud.streak}
+                    {ui.combo} {hud.streak}
                   </span>
                 </div>
               )}
@@ -268,103 +344,123 @@ export const GameHud: React.FC<GameHudProps> = ({
         >
           {hud.isBossLevel ? (
             <>
-              {/* Stylized Animated Pulsing Boss Health Bar Overlay */}
+              {/* Stylized Animated Pulsing Titan Health Bar Overlay */}
               <div
-                className={`flex flex-col items-center rounded-2xl bg-slate-950/95 border-2 ${
+                className={`relic-panel relative flex flex-col items-center rounded-xl sm:rounded-2xl border-2 ${
                   bossHitPulsing
-                    ? 'border-rose-300 ring-4 ring-rose-500/60 animate-boss-pulse shadow-[0_0_25px_rgba(244,63,94,0.75)]'
-                    : 'border-rose-500/50 shadow-xl'
-                } px-3 py-2 sm:px-4 sm:py-2.5 w-full max-w-[210px] sm:max-w-none sm:min-w-[280px] transition-all`}
+                    ? 'border-rose-300 ring-4 ring-rose-500/60 animate-boss-pulse shadow-[0_0_28px_rgba(244,63,94,0.8)]'
+                    : 'border-rose-400/45 shadow-[0_12px_28px_rgba(2,6,23,0.75)]'
+                } px-3 py-1.5 sm:px-4 sm:py-2 w-full max-w-[260px] sm:max-w-none sm:w-[360px] md:w-[420px] transition-all`}
               >
-                <div className="flex w-full items-center justify-between gap-2 text-xs sm:text-sm font-bold text-white">
+                <div className="flex w-full items-center justify-between gap-2 text-[11px] sm:text-xs font-bold text-white">
                   <span className="flex items-center gap-1.5 truncate">
-                    <Skull className="w-4 h-4 text-rose-400 shrink-0" />
-                    <span className="truncate">{hud.bossName ?? 'Titan Boss'}</span>
+                    <span className="flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-md bg-rose-500/20 border border-rose-400/45 shrink-0">
+                      <Skull className="w-3 h-3 text-rose-300" />
+                    </span>
+                    <span className="font-display tracking-wide truncate">
+                      {localizedBoss.name}
+                    </span>
                   </span>
-                  <span className="font-num text-rose-300 font-extrabold tracking-wide">
-                    {hud.bossHp} / {hud.bossMaxHp} HP
+                  <span className="font-num text-rose-200 font-extrabold tracking-wide shrink-0 text-[10px] sm:text-[11px]">
+                    {hud.bossHp} / {hud.bossMaxHp} {ui.hp}
                   </span>
                 </div>
 
-                <div className="mt-1.5 sm:mt-2 h-2.5 sm:h-3 w-full rounded-full bg-slate-900 border border-white/15 overflow-hidden p-0.5">
+                {/* Segmented HP Gauge with Delayed White Damage Trail */}
+                <div className="relative mt-1 sm:mt-1.5 h-2.5 sm:h-3 w-full rounded-full bg-slate-950 border border-white/20 overflow-hidden p-0.5 shadow-inner">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-rose-600 via-rose-500 to-amber-400 transition-all duration-300 shadow-[0_0_12px_rgba(244,63,94,0.7)]"
-                    style={{
-                      width: `${Math.max(
-                        0,
-                        Math.min(
-                          100,
-                          (hud.bossHp / Math.max(1, hud.bossMaxHp)) * 100,
-                        ),
-                      )}%`,
-                    }}
+                    className="absolute inset-y-0.5 left-0.5 rounded-full bg-amber-100/80 transition-all duration-300"
+                    style={{ width: `calc(${delayedBossHpPct}% - 4px)` }}
                   />
+                  <div
+                    className="relative h-full rounded-full bg-gradient-to-r from-rose-600 via-rose-500 to-amber-400 transition-all duration-200 shadow-[0_0_12px_rgba(244,63,94,0.85)]"
+                    style={{ width: `${bossHpPct}%` }}
+                  />
+                  {/* HP Chunk Notches */}
+                  {hud.bossMaxHp > 1 && (
+                    <div
+                      className="pointer-events-none absolute inset-0 flex justify-evenly"
+                      aria-hidden="true"
+                    >
+                      {Array.from({ length: hud.bossMaxHp - 1 }).map((_, idx) => (
+                        <span
+                          key={idx}
+                          className="h-full w-px bg-slate-950/65"
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                {/* Boss State Status: Attacking Barrage OR Stunned Weak-Point Prompt */}
+                {/* Boss State Status: Stunned Weak-Point Prompt or Countering */}
                 {hud.phase === 'playing' && hud.bossState === 'stunned' && stunSpec ? (
-                  <div className="mt-1.5 sm:mt-2 w-full rounded-lg bg-amber-500/20 border border-amber-300/60 px-2 py-1 sm:px-2.5 sm:py-1.5">
-                    <div className="flex items-center justify-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-bold text-amber-200">
+                  <div className="mt-1 sm:mt-1.5 w-full rounded-lg sm:rounded-xl bg-amber-500/18 border border-amber-300/65 px-2 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
+                    <div className="flex items-center justify-center gap-1.5 text-[10px] sm:text-xs font-extrabold text-amber-200">
                       <ShapeGlyph type={stunSpec.type} size={13} />
-                      <span className="truncate">STUNNED! {stunSpec.label}</span>
+                      <span className="truncate">
+                        {ui.stunned} {getLocalizedShapeLabel(lang, stunSpec.type)}
+                      </span>
                     </div>
-                    <div className="mt-1 h-1 w-full rounded-full bg-slate-900 overflow-hidden">
+                    <div className="mt-1 h-1 w-full rounded-full bg-slate-950/90 overflow-hidden">
                       <div
-                        className="h-full bg-amber-300 transition-all duration-100"
+                        className="h-full bg-gradient-to-r from-amber-300 to-yellow-200 transition-all duration-100"
                         style={{ width: `${Math.round(hud.bossStunProgress * 100)}%` }}
                       />
                     </div>
                   </div>
                 ) : hud.phase === 'playing' && hud.bossState === 'countering' ? (
-                  <div className="mt-1 sm:mt-1.5 text-[10px] sm:text-[11px] font-bold text-cyan-300">
-                    Launching Counter-Strike!
-                  </div>
-                ) : hud.phase === 'playing' ? (
-                  <div className="mt-1 sm:mt-1.5 w-full">
-                    <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-semibold text-slate-300 font-num">
-                      <span className="truncate">Block Barrage</span>
-                      <span className="shrink-0">{Math.round(hud.bossBarrageProgress * 100)}%</span>
-                    </div>
-                    <div className="mt-0.5 h-1 w-full rounded-full bg-slate-800 overflow-hidden">
-                      <div
-                        className="h-full bg-cyan-400 transition-all duration-150"
-                        style={{ width: `${Math.round(hud.bossBarrageProgress * 100)}%` }}
-                      />
-                    </div>
+                  <div className="mt-1 text-[10px] sm:text-[11px] font-bold text-cyan-200 tracking-wide">
+                    {ui.launchingCounter}
                   </div>
                 ) : null}
               </div>
 
               {/* Boss Mechanic Contextual Alert & Debuff Readout */}
               {hud.phase === 'playing' &&
-                (hud.bossAlertText || hud.isControlsReversed || hud.isFrozen) && (
+                (localizedBossAlert || hud.isControlsReversed || hud.isFrozen) && (
                   <div className="mt-1.5 sm:mt-2 flex flex-col items-center gap-1">
                     {hud.isControlsReversed && (
-                      <div className="rounded-lg bg-fuchsia-950/90 border border-fuchsia-400/60 px-2.5 py-0.5 sm:px-3 sm:py-1 text-[10px] sm:text-[11px] font-bold text-fuchsia-200 shadow-md">
-                        Mirage Active: Left ↔ Right Reversed
+                      <div className="animate-boss-alert rounded-xl bg-fuchsia-950/95 border border-fuchsia-400/70 px-3 py-1 text-[10px] sm:text-xs font-bold text-fuchsia-100 shadow-[0_6px_18px_rgba(192,38,211,0.45)]">
+                        {ui.mirageReversed}
                       </div>
                     )}
-                    {hud.bossAlertText && (
+                    {localizedBossAlert && (
                       <div
-                        className={`rounded-lg border px-2.5 py-0.5 sm:px-3 sm:py-1 text-[10px] sm:text-xs font-bold shadow-md text-center ${
+                        key={localizedBossAlert}
+                        className={`animate-boss-alert inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 text-[10px] sm:text-xs font-bold shadow-lg text-center ${
                           hud.bossAlertTone === 'jump'
-                            ? 'bg-amber-950/90 border-amber-400/60 text-amber-200'
+                            ? 'bg-amber-950/95 border-amber-400/70 text-amber-100 shadow-amber-950/60'
                             : hud.bossAlertTone === 'frost'
-                              ? 'bg-sky-950/90 border-sky-300/60 text-sky-200'
+                              ? 'bg-sky-950/95 border-sky-300/70 text-sky-100 shadow-sky-950/60'
                               : hud.bossAlertTone === 'fire'
-                                ? 'bg-orange-950/90 border-orange-400/60 text-orange-200'
+                                ? 'bg-orange-950/95 border-orange-400/70 text-orange-100 shadow-orange-950/60'
                                 : hud.bossAlertTone === 'azure'
-                                  ? 'bg-teal-950/90 border-teal-400/60 text-teal-200'
+                                  ? 'bg-teal-950/95 border-teal-300/75 text-teal-100 shadow-teal-950/60'
                                   : hud.bossAlertTone === 'spore' ||
                                       hud.bossAlertTone === 'sakura' ||
                                       hud.bossAlertTone === 'hydra'
-                                    ? 'bg-purple-950/90 border-purple-400/60 text-purple-200'
+                                    ? 'bg-purple-950/95 border-purple-400/70 text-purple-100 shadow-purple-950/60'
                                     : hud.bossAlertTone === 'electric'
-                                      ? 'bg-yellow-950/90 border-yellow-300/70 text-yellow-200'
-                                      : 'bg-slate-900/90 border-white/25 text-white'
+                                      ? 'bg-yellow-950/95 border-yellow-300/80 text-yellow-100 shadow-yellow-950/60'
+                                      : 'bg-slate-900/95 border-white/30 text-white'
                         }`}
                       >
-                        {hud.bossAlertText}
+                        {hud.bossAlertTone === 'azure' && (
+                          <Shield className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+                        )}
+                        {hud.bossAlertTone === 'jump' && (
+                          <ArrowUp className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        )}
+                        {hud.bossAlertTone === 'frost' && (
+                          <Snowflake className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                        )}
+                        {hud.bossAlertTone === 'fire' && (
+                          <Flame className="w-3.5 h-3.5 text-orange-300 shrink-0" />
+                        )}
+                        {hud.bossAlertTone === 'electric' && (
+                          <Zap className="w-3.5 h-3.5 text-yellow-300 shrink-0" />
+                        )}
+                        <span>{localizedBossAlert}</span>
                       </div>
                     )}
                   </div>
@@ -373,7 +469,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           ) : (
             <>
               <div className="relative flex items-center justify-center">
-                <div className="font-num text-2xl sm:text-4xl font-bold tracking-tight text-white leading-none drop-shadow-[0_2px_6px_rgba(12,74,110,0.55)]">
+                <div className="font-num text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-none drop-shadow-[0_3px_10px_rgba(2,6,23,0.85)]">
                   {hud.score}
                   {hud.stageGoal !== null && (
                     <span className="text-base sm:text-xl text-white/75 font-semibold">
@@ -384,7 +480,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 {hud.phase === 'playing' && hud.lastPoints > 0 && (
                   <span
                     key={`${hud.score}-${hud.streak}`}
-                    className={`animate-points-float absolute -right-8 sm:-right-9 top-0 font-num text-xs sm:text-sm font-bold drop-shadow-[0_2px_4px_rgba(15,23,42,0.75)] ${comboTierColor}`}
+                    className={`animate-points-float absolute -right-8 sm:-right-9 top-0 font-num text-xs sm:text-sm font-extrabold ${comboTierColor}`}
                   >
                     +{hud.lastPoints}
                   </span>
@@ -392,9 +488,9 @@ export const GameHud: React.FC<GameHudProps> = ({
               </div>
 
               {hud.isMinigame && hud.phase !== 'title' ? (
-                <div className="mt-1 sm:mt-1.5 w-28 sm:w-44 h-1.5 rounded-full bg-slate-900/80 border border-fuchsia-400/40 overflow-hidden">
+                <div className="mt-1 sm:mt-1.5 w-28 sm:w-44 h-2 rounded-full bg-slate-950/90 border border-fuchsia-400/45 overflow-hidden p-0.5 shadow-inner">
                   <div
-                    className="h-full bg-gradient-to-r from-fuchsia-500 to-cyan-400 transition-all duration-100"
+                    className="h-full rounded-full bg-gradient-to-r from-fuchsia-500 via-purple-400 to-cyan-300 transition-all duration-100 shadow-[0_0_10px_rgba(236,72,153,0.75)]"
                     style={{
                       width: `${Math.min(100, Math.round(hud.minigameProgress * 100))}%`,
                     }}
@@ -403,9 +499,9 @@ export const GameHud: React.FC<GameHudProps> = ({
               ) : (
                 hud.stageGoal !== null &&
                 hud.phase !== 'title' && (
-                  <div className="mt-1 sm:mt-1.5 w-24 sm:w-40 h-1.5 rounded-full bg-slate-900/75 border border-white/15 overflow-hidden">
+                  <div className="mt-1 sm:mt-1.5 w-28 sm:w-44 h-2 rounded-full bg-slate-950/90 border border-white/20 overflow-hidden p-0.5 shadow-inner">
                     <div
-                      className="h-full bg-amber-400 transition-all duration-200"
+                      className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-200 shadow-[0_0_10px_rgba(251,191,36,0.7)]"
                       style={{ width: `${progressPct}%` }}
                     />
                   </div>
@@ -415,16 +511,16 @@ export const GameHud: React.FC<GameHudProps> = ({
           )}
         </div>
 
-        {/* Right: Live Gems + Audio Mute + Pause Controls + Top-Right Powerups below */}
+        {/* Right: Live Gems + Audio Mute + Icon-Only Settings + Pause Controls + Powerups */}
         <div className="pointer-events-auto flex flex-col items-end gap-1.5 sm:gap-2 justify-self-end">
           <div className="flex items-center gap-1.5 sm:gap-2">
             {hud.phase !== 'title' && (
               <div
-                className="hidden sm:flex h-11 items-center gap-1.5 rounded-xl bg-slate-900/80 border border-white/20 px-3 text-white"
-                aria-label={`Gems: ${hud.coins}`}
+                className="relic-hud-btn hidden sm:flex h-11 items-center gap-1.5 rounded-xl border border-cyan-300/30 px-3 text-white"
+                aria-label={`${ui.gems}: ${hud.coins}`}
               >
                 <GemCoinIcon size={16} />
-                <span className="font-num text-sm font-bold leading-none">
+                <span className="font-num text-sm font-extrabold leading-none text-cyan-100">
                   {hud.coins}
                 </span>
               </div>
@@ -434,23 +530,35 @@ export const GameHud: React.FC<GameHudProps> = ({
               type="button"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={onToggleMute}
-              aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-              className="flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-xl bg-slate-900/80 border border-white/25 text-white hover:bg-slate-900 active:scale-95 transition-transform focus-visible:outline-2 focus-visible:outline-amber-400"
+              aria-label={muted ? ui.unmuteSound : ui.muteSound}
+              className="relic-hud-btn flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-xl border border-white/25 text-white hover:border-amber-300/60 active:scale-95 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400"
             >
               {muted ? (
-                <VolumeX className="w-4 h-4 sm:w-5 sm:h-5" />
+                <VolumeX className="w-4 h-4 sm:w-5 sm:h-5 text-slate-300" />
               ) : (
-                <Volume2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-sky-200" />
               )}
             </button>
+
+            {!isCutscene && (
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={onOpenSettings}
+                aria-label={ui.settings}
+                className="relic-hud-btn flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-xl border border-white/25 text-white hover:border-amber-300/60 active:scale-95 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400"
+              >
+                <Settings className="w-4 h-4 sm:w-5 sm:h-5 text-amber-200" />
+              </button>
+            )}
 
             {hud.phase === 'playing' && (
               <button
                 type="button"
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={onPause}
-                aria-label="Pause game"
-                className="flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-xl bg-slate-900/80 border border-white/25 text-white hover:bg-slate-900 active:scale-95 transition-transform focus-visible:outline-2 focus-visible:outline-amber-400"
+                aria-label={ui.paused}
+                className="relic-hud-btn flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-xl border border-white/25 text-white hover:border-amber-300/60 active:scale-95 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400"
               >
                 <Pause className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
@@ -459,65 +567,69 @@ export const GameHud: React.FC<GameHudProps> = ({
 
           {hud.phase === 'playing' && (
             <div
-              className="flex flex-col items-end gap-1 sm:gap-1.5 rounded-xl sm:rounded-2xl bg-slate-950/85 border border-white/20 p-1 sm:p-1.5 shadow-xl"
+              className="relic-panel flex flex-col items-end gap-1 sm:gap-1.5 rounded-xl sm:rounded-2xl border border-white/20 p-1 sm:p-1.5"
               role="group"
-              aria-label="Activatable powerups"
+              aria-label={ui.powerups}
             >
-              {POWERUP_SPECS.filter(
-                (p) => !hud.isMinigame || p.id !== 'slowTime',
-              ).map((p) => {
+              {hud.equippedPowerups.map((powerupId, slotIndex) => {
+                const p = getPowerupSpec(powerupId);
+                const locP = getLocalizedPowerup(lang, p);
                 const count = hud.powerupCounts[p.id] ?? 0;
                 const activeSec =
                   p.id === 'shield'
                     ? hud.activePowerups.shieldSec
                     : p.id === 'doubleCoins'
                       ? hud.activePowerups.doubleCoinsSec
-                      : hud.activePowerups.slowTimeSec;
+                      : p.id === 'slowTime'
+                        ? hud.activePowerups.slowTimeSec
+                        : 0;
                 const isActive = activeSec > 0;
-                const Icon =
-                  p.id === 'shield'
-                    ? Shield
-                    : p.id === 'doubleCoins'
-                      ? Gem
-                      : Clock;
+                const disabledInMinigame = hud.isMinigame && p.id === 'slowTime';
+                const isDisabled = count <= 0 || disabledInMinigame;
+                const Icon = getPowerupIconComponent(p.id);
+                const slotHotkey = slotIndex + 1;
 
                 return (
                   <button
-                    key={p.id}
+                    key={`${slotIndex}-${p.id}`}
                     type="button"
-                    disabled={count <= 0}
+                    disabled={isDisabled}
                     onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => onActivatePowerup(p.id)}
-                    title={`${p.name} [${p.hotkey}]`}
+                    onClick={() => onActivatePowerup(slotIndex)}
+                    title={`${locP.name} [${slotHotkey}]`}
                     className={`relative min-h-[34px] sm:min-h-[44px] w-full flex items-center justify-between gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap shrink-0 border ${
                       isActive
-                        ? 'bg-slate-800 border-amber-300 text-white shadow-[0_0_12px_rgba(251,191,36,0.35)]'
-                        : count > 0
-                          ? 'bg-slate-900 hover:bg-slate-800 border-white/15 text-white cursor-pointer active:scale-95'
-                          : 'bg-slate-900/50 border-white/10 text-slate-500 cursor-not-allowed'
+                        ? 'cta-sheen bg-slate-800 border-amber-300 text-white shadow-[0_0_16px_rgba(251,191,36,0.45)]'
+                        : !isDisabled
+                          ? 'relic-subpanel hover:border-amber-300/50 border-white/15 text-white cursor-pointer active:scale-95'
+                          : 'bg-slate-950/60 border-white/10 text-slate-500 cursor-not-allowed'
                     }`}
                   >
                     <span className="flex items-center gap-1 sm:gap-1.5">
                       <Icon
                         className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
                         style={{
-                          color: count > 0 || isActive ? p.accentHex : undefined,
+                          color: !isDisabled || isActive ? p.accentHex : undefined,
                         }}
                       />
-                      <span>{p.shortLabel}</span>
+                      <span>{locP.shortLabel}</span>
                     </span>
                     <span className="flex items-center gap-1.5">
                       {isActive ? (
                         <span className="font-num text-[10px] sm:text-[11px] text-amber-300">
                           {Math.ceil(activeSec)}s
                         </span>
+                      ) : disabledInMinigame ? (
+                        <span className="font-num text-[10px] text-slate-500">
+                          —
+                        </span>
                       ) : (
-                        <span className="font-num text-[10px] sm:text-[11px] text-slate-300">
+                        <span className="font-num text-[10px] sm:text-[11px] text-slate-200">
                           ×{count}
                         </span>
                       )}
-                      <span className="hidden sm:inline text-[10px] text-slate-400 font-num">
-                        [{p.hotkey}]
+                      <span className="hidden sm:inline rounded bg-slate-950/90 border border-white/15 px-1 py-0.5 text-[9px] text-slate-300 font-num leading-none">
+                        {slotHotkey}
                       </span>
                     </span>
                   </button>
@@ -530,14 +642,20 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Unboxed Boss Cutscene Dialog */}
       {isCutscene && (
-        <div className="pointer-events-none relative z-30 flex items-center justify-center px-4 pb-2.5 sm:pb-3.5">
-          <p className="max-w-3xl text-center text-sm sm:text-base md:text-lg font-medium leading-snug text-white drop-shadow-[0_2px_6px_rgba(0,0,0,1)]">
-            <span className="font-bold text-amber-300">
-              {activeIsland.boss.name}:
+        <div
+          className="pointer-events-none relative z-30 flex items-center justify-center px-4 pb-3 sm:pb-4 pt-6"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(2,6,23,0) 0%, rgba(2,6,23,0.72) 100%)',
+          }}
+        >
+          <p className="max-w-3xl text-center text-sm sm:text-base md:text-lg font-medium leading-snug text-white drop-shadow-[0_2px_8px_rgba(0,0,0,1)]">
+            <span className="font-display font-extrabold text-amber-300">
+              {localizedBoss.name}:
             </span>{' '}
             {hud.phase === 'boss_cutscene'
-              ? activeIsland.boss.dialog
-              : activeIsland.boss.defeatDialog}
+              ? localizedBoss.dialog
+              : localizedBoss.defeatDialog}
           </p>
         </div>
       )}
@@ -554,11 +672,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                     e.stopPropagation();
                     onSpaceAction();
                   }}
-                  className="min-h-[42px] sm:min-h-[48px] flex flex-col items-center justify-center rounded-xl sm:rounded-2xl bg-sky-500 hover:bg-sky-400 active:scale-95 border-2 border-sky-200 px-3.5 sm:px-5 py-1.5 sm:py-2 text-slate-950 shadow-[0_0_24px_rgba(56,189,248,0.6)] cursor-pointer transition-transform"
+                  className="cta-sheen min-h-[44px] sm:min-h-[50px] flex flex-col items-center justify-center rounded-xl sm:rounded-2xl bg-gradient-to-b from-sky-300 to-sky-500 hover:brightness-110 active:scale-95 border-2 border-sky-100 px-4 sm:px-6 py-1.5 sm:py-2 text-slate-950 shadow-[0_0_28px_rgba(56,189,248,0.65)] cursor-pointer transition-all"
                 >
                   <span className="flex items-center gap-1.5 text-xs sm:text-sm font-extrabold uppercase tracking-wide">
                     <Snowflake className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                    <span>Mash [SPACE] to Thaw</span>
+                    <span>{ui.mashToThaw}</span>
                   </span>
                   <div className="mt-1 h-1.5 w-32 sm:w-36 rounded-full bg-slate-950/35 overflow-hidden">
                     <div
@@ -575,10 +693,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                       e.stopPropagation();
                       onSpaceAction();
                     }}
-                    className="min-h-[40px] sm:min-h-[46px] flex items-center gap-1.5 sm:gap-2 rounded-xl sm:rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 border border-amber-200 px-3.5 sm:px-5 py-2 sm:py-2.5 text-xs sm:text-sm font-extrabold text-slate-950 shadow-lg cursor-pointer transition-transform"
+                    className="cta-sheen min-h-[42px] sm:min-h-[48px] flex items-center gap-1.5 sm:gap-2 rounded-xl sm:rounded-2xl bg-gradient-to-b from-amber-300 to-amber-500 hover:brightness-110 active:scale-95 border border-amber-100 px-4 sm:px-6 py-2 sm:py-2.5 text-xs sm:text-sm font-extrabold text-slate-950 shadow-[0_0_22px_rgba(251,191,36,0.5)] cursor-pointer transition-all"
                   >
                     <ArrowUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                    <span>JUMP [SPACE]</span>
+                    <span>{ui.jumpSpace}</span>
                   </button>
                 )
               )}
@@ -588,25 +706,26 @@ export const GameHud: React.FC<GameHudProps> = ({
                   type="button"
                   onPointerDown={(e) => {
                     e.stopPropagation();
-                    onHoldShieldChange(true);
+                    onRepelParry();
                   }}
-                  onPointerUp={(e) => {
-                    e.stopPropagation();
-                    onHoldShieldChange(false);
-                  }}
-                  onPointerLeave={() => onHoldShieldChange(false)}
-                  onPointerCancel={() => onHoldShieldChange(false)}
-                  className={`min-h-[40px] sm:min-h-[46px] flex items-center gap-1.5 sm:gap-2 rounded-xl sm:rounded-2xl border px-3.5 sm:px-5 py-2 sm:py-2.5 text-xs sm:text-sm font-extrabold shadow-lg cursor-pointer transition-all select-none ${
+                  className={`relative min-h-[42px] sm:min-h-[48px] flex items-center gap-1.5 sm:gap-2 rounded-xl sm:rounded-2xl border px-4 sm:px-6 py-2 sm:py-2.5 text-xs sm:text-sm font-extrabold cursor-pointer transition-all select-none ${
                     hud.isHoldingShield
-                      ? 'bg-teal-400 border-teal-100 text-slate-950 scale-95 shadow-[0_0_22px_rgba(45,212,191,0.65)]'
-                      : 'bg-slate-900/90 hover:bg-slate-800 border-teal-400/60 text-teal-200'
+                      ? 'cta-sheen bg-gradient-to-b from-teal-300 to-teal-500 border-teal-100 text-slate-950 scale-95 shadow-[0_0_28px_rgba(45,212,191,0.85)]'
+                      : hud.sharkParryAlert
+                        ? 'cta-sheen bg-gradient-to-b from-amber-300 to-teal-400 border-yellow-100 text-slate-950 shadow-[0_0_28px_rgba(250,204,21,0.85)]'
+                        : 'relic-hud-btn hover:border-teal-300/80 border-teal-400/60 text-teal-200 shadow-[0_0_18px_rgba(20,184,166,0.3)]'
                   }`}
                 >
+                  {hud.sharkParryAlert && (
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-950 text-amber-300 font-num text-xs font-black border border-amber-300">
+                      !
+                    </span>
+                  )}
                   <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   <span>
                     {hud.isHoldingShield
-                      ? 'REPEL SHIELD ACTIVE'
-                      : 'HOLD [E] · REPEL SHIELD'}
+                      ? ui.repelShieldActive
+                      : ui.holdERepelShield}
                   </span>
                 </button>
               )}
@@ -615,12 +734,12 @@ export const GameHud: React.FC<GameHudProps> = ({
 
           {showTurnHints && (
             <div className="flex items-center justify-between w-full max-w-4xl mx-auto sm:px-7">
-              <div className="flex items-center gap-1.5 sm:gap-2 rounded-lg bg-slate-900/75 border border-white/20 px-2.5 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-sm font-medium text-white whitespace-nowrap">
+              <div className="relic-hud-btn flex items-center gap-1.5 sm:gap-2 rounded-xl border border-white/20 px-3 py-1.5 text-[11px] sm:text-sm font-semibold text-white whitespace-nowrap">
                 <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
-                <span>Tap Left · 90°</span>
+                <span>{ui.tapLeftHint}</span>
               </div>
-              <div className="flex items-center gap-1.5 sm:gap-2 rounded-lg bg-slate-900/75 border border-white/20 px-2.5 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-sm font-medium text-white whitespace-nowrap">
-                <span>Tap Right · 90°</span>
+              <div className="relic-hud-btn flex items-center gap-1.5 sm:gap-2 rounded-xl border border-white/20 px-3 py-1.5 text-[11px] sm:text-sm font-semibold text-white whitespace-nowrap">
+                <span>{ui.tapRightHint}</span>
                 <RotateCw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
               </div>
             </div>

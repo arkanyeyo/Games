@@ -76,6 +76,7 @@ import {
   StoneAccessoryId,
   StoneSkinId,
 } from './types';
+import { GameSettings, loadSettings, saveSettings } from './settings';
 
 type AttackSide = 'left' | 'right' | 'boss';
 
@@ -84,6 +85,8 @@ type BossSpecialKind =
   | 'icicle'
   | 'fireball'
   | 'shark'
+  | 'spear'
+  | 'gear'
   | 'hydra_orb'
   | 'hydra_mini'
   | 'flower_bud';
@@ -96,7 +99,7 @@ interface ActiveProjectile {
   dist: number; // distance along the lane normal from stone center
   speed: number;
   spawnAge: number;
-  state: 'telegraph' | 'approaching' | 'passing';
+  state: 'telegraph' | 'approaching' | 'passing' | 'deflected';
   targetBeatTime?: number;
   travelSec?: number;
   specialKind?: BossSpecialKind;
@@ -113,10 +116,30 @@ interface ActiveProjectile {
   dashTriggered?: boolean;
   oscillatePhase?: number;
   baseSpeed?: number;
+  sharkTailPivot?: THREE.Object3D;
+  sharkStartX?: number;
+  sharkStartY?: number;
+  sharkStartDist?: number;
+  sharkArcPeak?: number;
+  sharkWakeAcc?: number;
+  deflectVelX?: number;
+  deflectVelY?: number;
+  deflectVelZ?: number;
+  deflectSpinX?: number;
+  deflectSpinY?: number;
+  deflectSpinZ?: number;
+  deflectAge?: number;
 }
 
+type GroundHazardKind =
+  | 'shockwave'
+  | 'tail_whip'
+  | 'root_wave'
+  | 'crimson_slash'
+  | 'tidal_wave';
+
 interface GroundWaveHazard {
-  kind: 'shockwave' | 'tail_whip';
+  kind: GroundHazardKind;
   dist: number;
   speed: number;
   mesh: THREE.Group;
@@ -277,6 +300,7 @@ const BOSS_Z = -14.2;
 const BOSS_GATE_Z = -17.2;
 const BOSS_SPAWN_DIST = 12.6;
 const BOSS_COUNTER_HIT_DIST = 13.0;
+const SHARK_PARRY_RANGE = 5.8;
 
 // Unit normals for the two 45-degree front-facing lanes and the straight -Z boss lane
 const LANE_DIR: Record<AttackSide, { nx: number; nz: number; rotY: number }> = {
@@ -406,6 +430,24 @@ export class StonegateEngine {
   private comboHaloMesh!: THREE.Mesh;
   private comboHaloMat!: THREE.MeshBasicMaterial;
 
+  // Atmospheric polish VFX: base arcane ring, counter-rotating rift rings, boss rune pillars, floating motes
+  private baseRuneRingMesh!: THREE.Mesh;
+  private baseRuneRingMat!: THREE.MeshBasicMaterial;
+  private leftInnerRiftMesh!: THREE.Mesh;
+  private rightInnerRiftMesh!: THREE.Mesh;
+  private bossRunePillarMats: THREE.MeshStandardMaterial[] = [];
+  private bossRuneCrystals: THREE.Mesh[] = [];
+  private ambientMotesMesh!: THREE.InstancedMesh;
+  private ambientMotes: {
+    x: number;
+    y: number;
+    z: number;
+    speed: number;
+    phase: number;
+    radius: number;
+    scale: number;
+  }[] = [];
+
   private cloudsGroup = new THREE.Group();
   private spawnDist = 6.2;
 
@@ -525,10 +567,14 @@ export class StonegateEngine {
   private bossSlamAnimTimer = 0;
   private bossSlamTotal = 0.66;
   private bossSlamReleased = false;
-  private bossPreStunSlamActive = false;
-  private bossPreStunSlamTimer = 0;
+  private bossSlamHazardKind: 'shockwave' | 'root_wave' = 'shockwave';
+  private bossPreStunActive = false;
+  private bossPreStunTimer = 0;
+  private bossPreStunQueue: { delay: number; action: () => void }[] = [];
+  private bossPreStunHasJump = false;
+  private bossTwilightComboIdx = 0;
   private bossTailAnimTimer = 0;
-  private bossTailTotal = 0.5;
+  private bossTailTotal = 0.92;
   private bossTailReleased = false;
   private bossMouthGlowTimer = 0;
   private bossLightningFlashTimer = 0;
@@ -539,16 +585,22 @@ export class StonegateEngine {
   private stoneFrozen = false;
   private thawProgress = 0;
   private isHoldingRepelShield = false;
+  private repelPulseTimer = 0;
+  private repelCooldownTimer = 0;
   private bossAlertText: string | null = null;
   private bossAlertTone: HudSnapshot['bossAlertTone'] = 'info';
   private bossAlertTimer = 0;
   private groundHazards: GroundWaveHazard[] = [];
+  private settings: GameSettings;
+  private damagePulseSeq = 0;
 
   // Special Boss Arena 3D Meshes
   private iceCageMesh!: THREE.Mesh;
   private iceCageMat!: THREE.MeshStandardMaterial;
   private repelShieldMesh!: THREE.Mesh;
   private repelShieldMat!: THREE.MeshBasicMaterial;
+  private sharkAlertGroup!: THREE.Group;
+  private sharkAlertRingMat!: THREE.MeshBasicMaterial;
   private mirageRingMesh!: THREE.Mesh;
   private mirageRingMat!: THREE.MeshBasicMaterial;
   private sporeCloudGroup = new THREE.Group();
@@ -571,8 +623,13 @@ export class StonegateEngine {
   private icicleTemplate: THREE.Group | null = null;
   private fireballTemplate: THREE.Group | null = null;
   private sharkTemplate: THREE.Group | null = null;
+  private spearTemplate: THREE.Group | null = null;
+  private gearTemplate: THREE.Group | null = null;
   private shockwaveTemplate: THREE.Group | null = null;
   private tailWhipTemplate: THREE.Group | null = null;
+  private rootWaveTemplate: THREE.Group | null = null;
+  private crimsonSlashTemplate: THREE.Group | null = null;
+  private tidalWaveTemplate: THREE.Group | null = null;
   private sporeMaskGeo: THREE.BufferGeometry | null = null;
   private sporeMaskMat: THREE.MeshStandardMaterial | null = null;
   private electricAuraGeo: THREE.BufferGeometry | null = null;
@@ -638,7 +695,13 @@ export class StonegateEngine {
     this.container = container;
     this.onHudChange = onHudChange;
     this.onComboPulse = onComboPulse;
+    this.settings = loadSettings();
     this.audio = new GameAudio();
+    this.audio.setVolumes(
+      this.settings.masterVolume,
+      this.settings.musicVolume,
+      this.settings.sfxVolume,
+    );
     this.bestScore = this.loadNumber(BEST_SCORE_KEY, 0);
     this.coins = this.loadNumber(COINS_KEY, 0);
     this.mode = this.loadMode();
@@ -675,6 +738,12 @@ export class StonegateEngine {
       [],
     );
     this.loadLevelProgress();
+    if (this.isOwnerTestingEnvironment()) {
+      this.unlockedIslands = ISLANDS.map((isl) => isl.id);
+      for (const isl of ISLANDS) {
+        this.highestLevelByIsland[isl.id] = LEVELS_PER_ISLAND;
+      }
+    }
     this.loadCompletedMinigames();
     this.loadPowerups();
     this.loadDailyMissions();
@@ -715,6 +784,21 @@ export class StonegateEngine {
     this.pushHud(true);
     this.lastTime = performance.now();
     this.scheduleNextFrame();
+  }
+
+  private isOwnerTestingEnvironment(): boolean {
+    try {
+      const host = window.location.hostname;
+      const search = window.location.search;
+      return (
+        host.startsWith('ais-dev-') ||
+        host === 'localhost' ||
+        host === '127.0.0.1' ||
+        search.includes('unlock=1')
+      );
+    } catch {
+      return false;
+    }
   }
 
   private loadNumber(key: string, fallback: number): number {
@@ -848,11 +932,23 @@ export class StonegateEngine {
           gemMagnet: typeof parsed.gemMagnet === 'number' && parsed.gemMagnet >= 0 ? Math.floor(parsed.gemMagnet) : 1,
         };
       }
+      const validIds = new Set<PowerupType>(POWERUP_SPECS.map((s) => s.id));
       const rawEq = localStorage.getItem(EQUIPPED_POWERUPS_KEY);
       if (rawEq) {
         const parsedEq = JSON.parse(rawEq);
-        if (Array.isArray(parsedEq) && parsedEq.length === 3) {
-          this.equippedPowerups = [parsedEq[0], parsedEq[1], parsedEq[2]] as [PowerupType, PowerupType, PowerupType];
+        if (Array.isArray(parsedEq)) {
+          const deduped: PowerupType[] = [];
+          for (const item of parsedEq) {
+            if (validIds.has(item) && !deduped.includes(item)) {
+              deduped.push(item);
+            }
+            if (deduped.length === 3) break;
+          }
+          for (const fallback of ['shield', 'doubleCoins', 'slowTime', ...POWERUP_SPECS.map((s) => s.id)] as PowerupType[]) {
+            if (deduped.length >= 3) break;
+            if (!deduped.includes(fallback)) deduped.push(fallback);
+          }
+          this.equippedPowerups = [deduped[0], deduped[1], deduped[2]];
         }
       }
     } catch {
@@ -871,8 +967,14 @@ export class StonegateEngine {
 
   public equipPowerup(type: PowerupType, slotIndex: 0 | 1 | 2): boolean {
     if (slotIndex < 0 || slotIndex > 2) return false;
+    if (this.equippedPowerups[slotIndex] === type) return false;
     this.audio.unlock();
     const next = [...this.equippedPowerups] as [PowerupType, PowerupType, PowerupType];
+    const existingIdx = next.indexOf(type);
+    if (existingIdx !== -1) {
+      // Swap slots so all 3 equipped powerups remain distinct
+      next[existingIdx] = next[slotIndex];
+    }
     next[slotIndex] = type;
     this.equippedPowerups = next;
     this.savePowerups();
@@ -1423,6 +1525,50 @@ export class StonegateEngine {
     bossBlades.computeBoundingSphere();
     this.bossIslandGroup.add(bossBlades);
 
+    // Flanking floating Arcane Rune Obelisks in Boss Arena
+    const obeliskGeo = new THREE.CylinderGeometry(0.18, 0.34, 2.3, 6);
+    const crystalGeo = new THREE.OctahedronGeometry(0.28, 0);
+    this.disposables.geometries.push(obeliskGeo, crystalGeo);
+    const pillarStoneMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.72,
+      metalness: 0.2,
+      flatShading: true,
+    });
+    this.disposables.materials.push(pillarStoneMat);
+    const pillarCoords: [number, number][] = [
+      [-5.1, -4.6],
+      [5.1, -4.6],
+      [-5.1, -10.9],
+      [5.1, -10.9],
+    ];
+    this.bossRunePillarMats = [];
+    this.bossRuneCrystals = [];
+    pillarCoords.forEach(([px, pz]) => {
+      const obelisk = new THREE.Mesh(obeliskGeo, pillarStoneMat);
+      obelisk.position.set(px, 1.15, pz);
+      obelisk.castShadow = true;
+      obelisk.receiveShadow = true;
+      this.bossIslandGroup.add(obelisk);
+
+      const crystalMat = new THREE.MeshStandardMaterial({
+        color: island.boss.coreHex,
+        emissive: island.boss.coreHex,
+        emissiveIntensity: 1.85,
+        roughness: 0.2,
+        metalness: 0.3,
+        flatShading: true,
+      });
+      this.disposables.materials.push(crystalMat);
+      this.bossRunePillarMats.push(crystalMat);
+
+      const crystal = new THREE.Mesh(crystalGeo, crystalMat);
+      crystal.position.set(px, 2.72, pz);
+      crystal.scale.set(0.95, 1.45, 0.95);
+      this.bossIslandGroup.add(crystal);
+      this.bossRuneCrystals.push(crystal);
+    });
+
     this.bossIslandGroup.visible = false;
     this.islandRoot.add(this.bossIslandGroup);
 
@@ -1489,6 +1635,9 @@ export class StonegateEngine {
     });
     this.disposables.materials.push(this.leftRiftMat, this.rightRiftMat);
 
+    const innerRiftGeo = new THREE.TorusGeometry(0.5, 0.025, 8, 28);
+    this.disposables.geometries.push(innerRiftGeo);
+
     this.leftRiftMesh = new THREE.Mesh(riftGeo, this.leftRiftMat);
     this.leftRiftMesh.rotation.y = -Math.PI / 4;
     this.leftRiftMesh.position.set(
@@ -1496,6 +1645,8 @@ export class StonegateEngine {
       HOLE_CENTER_Y,
       LANE_DIR.left.nz * this.spawnDist,
     );
+    this.leftInnerRiftMesh = new THREE.Mesh(innerRiftGeo, this.leftRiftMat);
+    this.leftRiftMesh.add(this.leftInnerRiftMesh);
     this.scene.add(this.leftRiftMesh);
 
     this.rightRiftMesh = new THREE.Mesh(riftGeo, this.rightRiftMat);
@@ -1505,6 +1656,8 @@ export class StonegateEngine {
       HOLE_CENTER_Y,
       LANE_DIR.right.nz * this.spawnDist,
     );
+    this.rightInnerRiftMesh = new THREE.Mesh(innerRiftGeo, this.rightRiftMat);
+    this.rightRiftMesh.add(this.rightInnerRiftMesh);
     this.scene.add(this.rightRiftMesh);
 
     // Boss -Z attack/counter lane guide
@@ -1592,6 +1745,42 @@ export class StonegateEngine {
     this.repelShieldMesh.position.set(0, 1.42, 0);
     this.repelShieldMesh.visible = false;
     this.stoneRoot.add(this.repelShieldMesh);
+
+    // 3C-2. Near-Stone [!] Parry Warning Sign for Leviathan Shark Attack
+    this.sharkAlertGroup = new THREE.Group();
+    const alertBadgeGeo = new THREE.CylinderGeometry(0.56, 0.56, 0.08, 8);
+    alertBadgeGeo.rotateX(Math.PI / 2);
+    const alertBadgeMat = new THREE.MeshBasicMaterial({
+      color: 0x0f172a,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const alertRingGeo = new THREE.RingGeometry(0.54, 0.67, 24);
+    this.sharkAlertRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.95,
+    });
+    const alertBarGeo = new THREE.BoxGeometry(0.15, 0.42, 0.12);
+    const alertDotGeo = new THREE.SphereGeometry(0.095, 10, 10);
+    const alertMarkMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+    });
+    this.disposables.geometries.push(alertBadgeGeo, alertRingGeo, alertBarGeo, alertDotGeo);
+    this.disposables.materials.push(alertBadgeMat, this.sharkAlertRingMat, alertMarkMat);
+
+    const badgeMesh = new THREE.Mesh(alertBadgeGeo, alertBadgeMat);
+    const ringMesh = new THREE.Mesh(alertRingGeo, this.sharkAlertRingMat);
+    ringMesh.position.z = 0.05;
+    const barMesh = new THREE.Mesh(alertBarGeo, alertMarkMat);
+    barMesh.position.set(0, 0.14, 0.07);
+    const dotMesh = new THREE.Mesh(alertDotGeo, alertMarkMat);
+    dotMesh.position.set(0, -0.22, 0.07);
+    this.sharkAlertGroup.add(badgeMesh, ringMesh, barMesh, dotMesh);
+    this.sharkAlertGroup.position.set(0, 3.88, 0);
+    this.sharkAlertGroup.visible = false;
+    this.scene.add(this.sharkAlertGroup);
 
     // 3D. Reversed-Controls Sakura Mirage Ring
     const mirageGeo = new THREE.TorusGeometry(1.88, 0.08, 8, 32);
@@ -1847,6 +2036,58 @@ export class StonegateEngine {
       this.cloudsGroup.add(puffGroup);
     });
     this.scene.add(this.cloudsGroup);
+
+    // 7. Monolith Base Arcane Rune Ring & Floating Atmospheric Island Motes
+    const baseRuneGeo = new THREE.RingGeometry(1.18, 1.32, 32);
+    this.disposables.geometries.push(baseRuneGeo);
+    this.baseRuneRingMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    });
+    this.disposables.materials.push(this.baseRuneRingMat);
+    this.baseRuneRingMesh = new THREE.Mesh(baseRuneGeo, this.baseRuneRingMat);
+    this.baseRuneRingMesh.rotation.x = -Math.PI / 2;
+    this.baseRuneRingMesh.position.set(0, 0.04, 0);
+    this.islandRoot.add(this.baseRuneRingMesh);
+
+    const moteCount = 55;
+    const moteGeo = new THREE.OctahedronGeometry(0.055, 0);
+    const moteMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.disposables.geometries.push(moteGeo);
+    this.disposables.materials.push(moteMat);
+    this.ambientMotesMesh = new THREE.InstancedMesh(moteGeo, moteMat, moteCount);
+    this.ambientMotesMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.ambientMotes = [];
+    for (let i = 0; i < moteCount; i++) {
+      const mx = (Math.random() - 0.5) * 14;
+      const my = 0.6 + Math.random() * 5.8;
+      const mz = 3.5 - Math.random() * 19;
+      this.ambientMotes.push({
+        x: mx,
+        y: my,
+        z: mz,
+        speed: 0.35 + Math.random() * 0.65,
+        phase: Math.random() * Math.PI * 2,
+        radius: 0.18 + Math.random() * 0.45,
+        scale: 0.65 + Math.random() * 1.15,
+      });
+      _color.setHex(i % 2 === 0 ? island.boss.coreHex : 0xbae6fd);
+      this.ambientMotesMesh.setColorAt(i, _color);
+    }
+    if (this.ambientMotesMesh.instanceColor) {
+      this.ambientMotesMesh.instanceColor.needsUpdate = true;
+    }
+    this.scene.add(this.ambientMotesMesh);
   }
 
   private initRelicStone(): void {
@@ -2554,7 +2795,7 @@ export class StonegateEngine {
     let closest: ActiveProjectile | null = null;
     let bestDist = Infinity;
     for (const p of this.projectiles) {
-      if (p.state === 'passing') continue;
+      if (p.state === 'passing' || p.state === 'deflected') continue;
       const d = p.dist - STONE_ENTRY_DIST;
       if (d < bestDist) {
         bestDist = d;
@@ -2582,10 +2823,11 @@ export class StonegateEngine {
   }
 
   private updateCrackStages(): void {
+    const damageFxEnabled = this.settings.damageEffects;
     const maxH = this.getActiveMaxHearts();
     const missing = Math.max(0, maxH - this.hearts);
     const damageLevel =
-      missing <= 0
+      !damageFxEnabled || missing <= 0
         ? 0
         : Math.min(4, Math.ceil((missing / maxH) * 4));
     for (let stage = 0; stage < this.crackStageGroups.length; stage++) {
@@ -2780,6 +3022,22 @@ export class StonegateEngine {
     if (this.islandGateRig) {
       applyIslandGateTheme(this.islandGateRig, island);
     }
+    if (this.baseRuneRingMat) {
+      this.baseRuneRingMat.color.setHex(island.boss.coreHex);
+    }
+    for (const mat of this.bossRunePillarMats) {
+      mat.color.setHex(island.boss.coreHex);
+      mat.emissive.setHex(island.boss.coreHex);
+    }
+    if (this.ambientMotesMesh) {
+      for (let i = 0; i < this.ambientMotesMesh.count; i++) {
+        _color.setHex(i % 2 === 0 ? island.boss.coreHex : island.rimColor);
+        this.ambientMotesMesh.setColorAt(i, _color);
+      }
+      if (this.ambientMotesMesh.instanceColor) {
+        this.ambientMotesMesh.instanceColor.needsUpdate = true;
+      }
+    }
   }
 
   public setGameMode(mode: GameMode): void {
@@ -2893,6 +3151,18 @@ export class StonegateEngine {
     if (this.grassBladesMesh.instanceColor) {
       this.grassBladesMesh.instanceColor.needsUpdate = true;
     }
+    if (this.baseRuneRingMat) {
+      this.baseRuneRingMat.color.setHex(theme.coreHex);
+    }
+    if (this.ambientMotesMesh) {
+      for (let i = 0; i < this.ambientMotesMesh.count; i++) {
+        _color.setHex(i % 2 === 0 ? theme.rimHex : theme.coreHex);
+        this.ambientMotesMesh.setColorAt(i, _color);
+      }
+      if (this.ambientMotesMesh.instanceColor) {
+        this.ambientMotesMesh.instanceColor.needsUpdate = true;
+      }
+    }
   }
 
   private restoreIslandFromMinigame(): void {
@@ -2929,8 +3199,11 @@ export class StonegateEngine {
     this.bossAttackEventTimer = 1.6;
     this.bossSlamAnimTimer = 0;
     this.bossSlamReleased = false;
-    this.bossPreStunSlamActive = false;
-    this.bossPreStunSlamTimer = 0;
+    this.bossSlamHazardKind = 'shockwave';
+    this.bossPreStunActive = false;
+    this.bossPreStunTimer = 0;
+    this.bossPreStunQueue.length = 0;
+    this.bossPreStunHasJump = false;
     this.bossTailAnimTimer = 0;
     this.bossTailReleased = false;
     this.bossMouthGlowTimer = 0;
@@ -2942,11 +3215,14 @@ export class StonegateEngine {
     this.stoneFrozen = false;
     this.thawProgress = 0;
     this.isHoldingRepelShield = false;
+    this.repelPulseTimer = 0;
+    this.repelCooldownTimer = 0;
     this.bossAlertText = null;
     this.bossAlertTone = 'info';
     this.bossAlertTimer = 0;
     if (this.iceCageMesh) this.iceCageMesh.visible = false;
     if (this.repelShieldMesh) this.repelShieldMesh.visible = false;
+    if (this.sharkAlertGroup) this.sharkAlertGroup.visible = false;
     if (this.mirageRingMesh) this.mirageRingMesh.visible = false;
     if (this.sporeCloudGroup) this.sporeCloudGroup.visible = false;
     if (this.lightningBoltMesh) this.lightningBoltMesh.visible = false;
@@ -3043,33 +3319,196 @@ export class StonegateEngine {
 
     if (!this.sharkTemplate) {
       const grp = new THREE.Group();
-      const bodyGeo = new THREE.ConeGeometry(0.32, 1.45, 7);
-      const dorsalGeo = new THREE.ConeGeometry(0.14, 0.5, 4);
-      const tailGeo = new THREE.ConeGeometry(0.24, 0.45, 4);
+
+      // Hydrodynamic fusiform shark torso: snout points toward -X (toward player), tail peduncle at +X
+      const bodyProfile: THREE.Vector2[] = [
+        new THREE.Vector2(0.0, 0.88), // sharp snout tip (-X after rotateZ(+PI/2))
+        new THREE.Vector2(0.11, 0.72),
+        new THREE.Vector2(0.22, 0.48),
+        new THREE.Vector2(0.27, 0.16),
+        new THREE.Vector2(0.25, -0.14),
+        new THREE.Vector2(0.16, -0.44),
+        new THREE.Vector2(0.075, -0.68), // slender tail peduncle (+X)
+      ];
+      const bodyGeo = new THREE.LatheGeometry(bodyProfile, 12);
+      bodyGeo.rotateZ(Math.PI / 2);
+      bodyGeo.scale(1, 1.08, 0.84);
+
       const sharkMat = new THREE.MeshStandardMaterial({
         color: 0x334155,
         emissive: 0x0f766e,
-        emissiveIntensity: 0.45,
-        roughness: 0.32,
+        emissiveIntensity: 0.36,
+        roughness: 0.28,
         metalness: 0.25,
         flatShading: true,
       });
       const bellyMat = new THREE.MeshStandardMaterial({
-        color: 0x94a3b8,
-        roughness: 0.4,
+        color: 0xe2e8f0,
+        roughness: 0.38,
+        metalness: 0.1,
         flatShading: true,
       });
-      this.disposables.geometries.push(bodyGeo, dorsalGeo, tailGeo);
-      this.disposables.materials.push(sharkMat, bellyMat);
+      const toothMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xe2e8f0,
+        emissiveIntensity: 0.2,
+        roughness: 0.25,
+      });
+      const eyeMat = new THREE.MeshStandardMaterial({
+        color: 0x67e8f9,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 1.8,
+      });
+      const gillMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        roughness: 0.8,
+      });
+
       const body = new THREE.Mesh(bodyGeo, sharkMat);
-      body.rotation.z = -Math.PI / 2;
+      grp.add(body);
+
+      // Counter-shaded white underbelly hull
+      const bellyGeo = new THREE.SphereGeometry(0.24, 10, 8);
+      bellyGeo.scale(2.35, 0.56, 0.82);
+      const belly = new THREE.Mesh(bellyGeo, bellyMat);
+      belly.position.set(-0.08, -0.12, 0);
+      grp.add(belly);
+
+      // Hinged open lower jaw with vicious white teeth
+      const jawGeo = new THREE.ConeGeometry(0.15, 0.38, 6);
+      jawGeo.rotateZ(Math.PI / 2);
+      const lowerJaw = new THREE.Mesh(jawGeo, bellyMat);
+      lowerJaw.position.set(-0.56, -0.11, 0);
+      lowerJaw.rotation.z = 0.26;
+      lowerJaw.scale.set(1, 0.52, 0.92);
+      grp.add(lowerJaw);
+
+      const toothGeo = new THREE.ConeGeometry(0.024, 0.085, 4);
+      const toothOffsets: [number, number, number, number][] = [
+        [-0.68, -0.05, 0.06, Math.PI],
+        [-0.68, -0.05, -0.06, Math.PI],
+        [-0.6, -0.07, 0.1, Math.PI],
+        [-0.6, -0.07, -0.1, Math.PI],
+        [-0.66, -0.12, 0.05, 0.1],
+        [-0.66, -0.12, -0.05, 0.1],
+        [-0.58, -0.13, 0.085, 0.1],
+        [-0.58, -0.13, -0.085, 0.1],
+      ];
+      toothOffsets.forEach(([tx, ty, tz, rot]) => {
+        const tooth = new THREE.Mesh(toothGeo, toothMat);
+        tooth.position.set(tx, ty, tz);
+        tooth.rotation.x = rot;
+        grp.add(tooth);
+      });
+
+      // Swept sculpted dorsal fin
+      const dorsalShape = new THREE.Shape();
+      dorsalShape.moveTo(-0.2, 0);
+      dorsalShape.quadraticCurveTo(-0.04, 0.44, 0.26, 0.54);
+      dorsalShape.quadraticCurveTo(0.14, 0.22, 0.2, 0);
+      dorsalShape.closePath();
+      const dorsalGeo = new THREE.ExtrudeGeometry(dorsalShape, {
+        depth: 0.05,
+        bevelEnabled: true,
+        bevelThickness: 0.015,
+        bevelSize: 0.015,
+        bevelSegments: 2,
+      });
+      dorsalGeo.translate(0, 0, -0.025);
       const dorsal = new THREE.Mesh(dorsalGeo, sharkMat);
-      dorsal.position.set(0.05, 0.34, 0);
-      dorsal.rotation.z = 0.28;
-      const tail = new THREE.Mesh(tailGeo, bellyMat);
-      tail.position.set(-0.76, 0.04, 0);
-      tail.rotation.z = Math.PI / 2;
-      grp.add(body, dorsal, tail);
+      dorsal.position.set(0.02, 0.22, 0);
+      grp.add(dorsal);
+
+      // Small secondary dorsal fin near tail
+      const subDorsalGeo = new THREE.ConeGeometry(0.075, 0.18, 4);
+      const subDorsal = new THREE.Mesh(subDorsalGeo, sharkMat);
+      subDorsal.position.set(0.45, 0.19, 0);
+      subDorsal.rotation.z = -0.35;
+      grp.add(subDorsal);
+
+      // Swept pectoral wing fins
+      const pecShape = new THREE.Shape();
+      pecShape.moveTo(-0.14, 0);
+      pecShape.quadraticCurveTo(0.05, 0.36, 0.28, 0.44);
+      pecShape.quadraticCurveTo(0.16, 0.12, 0.12, 0);
+      pecShape.closePath();
+      const pecGeo = new THREE.ExtrudeGeometry(pecShape, {
+        depth: 0.04,
+        bevelEnabled: true,
+        bevelThickness: 0.01,
+        bevelSize: 0.01,
+        bevelSegments: 1,
+      });
+      pecGeo.translate(0, 0, -0.02);
+
+      const pecL = new THREE.Mesh(pecGeo, sharkMat);
+      pecL.position.set(-0.16, -0.08, 0.2);
+      pecL.rotation.x = Math.PI / 2 + 0.36;
+      pecL.rotation.z = -0.18;
+
+      const pecR = new THREE.Mesh(pecGeo, sharkMat);
+      pecR.position.set(-0.16, -0.08, -0.2);
+      pecR.rotation.x = -Math.PI / 2 - 0.36;
+      pecR.rotation.z = -0.18;
+      grp.add(pecL, pecR);
+
+      // Glowing predatory eyes & dark gill slits
+      const eyeGeo = new THREE.SphereGeometry(0.042, 8, 8);
+      const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+      eyeL.position.set(-0.54, 0.06, 0.15);
+      const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+      eyeR.position.set(-0.54, 0.06, -0.15);
+      grp.add(eyeL, eyeR);
+
+      const gillGeo = new THREE.BoxGeometry(0.02, 0.14, 0.03);
+      for (let g = 0; g < 3; g++) {
+        const gx = -0.32 + g * 0.055;
+        const gL = new THREE.Mesh(gillGeo, gillMat);
+        gL.position.set(gx, 0.0, 0.21);
+        gL.rotation.z = 0.22;
+        const gR = new THREE.Mesh(gillGeo, gillMat);
+        gR.position.set(gx, 0.0, -0.21);
+        gR.rotation.z = 0.22;
+        grp.add(gL, gR);
+      }
+
+      // Asymmetric forked caudal tail fin (animated around tailPivot)
+      const tailPivot = new THREE.Group();
+      tailPivot.name = 'sharkTailPivot';
+      tailPivot.position.set(0.64, 0.0, 0);
+
+      const tailShape = new THREE.Shape();
+      tailShape.moveTo(-0.04, 0.06);
+      tailShape.quadraticCurveTo(0.2, 0.32, 0.42, 0.48);
+      tailShape.quadraticCurveTo(0.24, 0.14, 0.18, 0.0);
+      tailShape.quadraticCurveTo(0.22, -0.14, 0.34, -0.32);
+      tailShape.quadraticCurveTo(0.14, -0.18, -0.04, -0.06);
+      tailShape.closePath();
+      const tailGeo = new THREE.ExtrudeGeometry(tailShape, {
+        depth: 0.04,
+        bevelEnabled: true,
+        bevelThickness: 0.01,
+        bevelSize: 0.01,
+        bevelSegments: 1,
+      });
+      tailGeo.translate(0, 0, -0.02);
+      const caudal = new THREE.Mesh(tailGeo, sharkMat);
+      tailPivot.add(caudal);
+      grp.add(tailPivot);
+
+      this.disposables.geometries.push(
+        bodyGeo,
+        bellyGeo,
+        jawGeo,
+        toothGeo,
+        dorsalGeo,
+        subDorsalGeo,
+        pecGeo,
+        eyeGeo,
+        gillGeo,
+        tailGeo,
+      );
+      this.disposables.materials.push(sharkMat, bellyMat, toothMat, eyeMat, gillMat);
       this.sharkTemplate = grp;
     }
 
@@ -3167,6 +3606,167 @@ export class StonegateEngine {
       });
       this.disposables.geometries.push(this.sakuraPetalGeo, this.sakuraSepalGeo);
       this.disposables.materials.push(this.sakuraPetalMat, this.sakuraSepalMat);
+    }
+
+    if (!this.spearTemplate) {
+      const grp = new THREE.Group();
+      const shaftGeo = new THREE.CylinderGeometry(0.065, 0.085, 1.85, 8);
+      shaftGeo.rotateZ(Math.PI / 2);
+      const tipGeo = new THREE.ConeGeometry(0.22, 0.72, 4);
+      tipGeo.rotateZ(Math.PI / 2);
+      const collarGeo = new THREE.TorusGeometry(0.16, 0.04, 6, 12);
+      collarGeo.rotateY(Math.PI / 2);
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.85,
+        roughness: 0.25,
+        metalness: 0.65,
+        flatShading: true,
+      });
+      const tipMat = new THREE.MeshStandardMaterial({
+        color: 0xe0f2fe,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 1.5,
+        roughness: 0.18,
+        metalness: 0.45,
+        flatShading: true,
+      });
+      this.disposables.geometries.push(shaftGeo, tipGeo, collarGeo);
+      this.disposables.materials.push(goldMat, tipMat);
+      const shaft = new THREE.Mesh(shaftGeo, goldMat);
+      shaft.position.x = 0.25;
+      const tip = new THREE.Mesh(tipGeo, tipMat);
+      tip.position.x = -0.82;
+      const collar = new THREE.Mesh(collarGeo, tipMat);
+      collar.position.x = -0.45;
+      grp.add(shaft, tip, collar);
+      this.spearTemplate = grp;
+    }
+
+    if (!this.gearTemplate) {
+      const grp = new THREE.Group();
+      const rimGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.16, 12);
+      rimGeo.rotateZ(Math.PI / 2);
+      const hubGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.24, 10);
+      hubGeo.rotateZ(Math.PI / 2);
+      const toothGeo = new THREE.BoxGeometry(0.18, 0.22, 0.18);
+      const brassMat = new THREE.MeshStandardMaterial({
+        color: 0xd97706,
+        emissive: 0x92400e,
+        emissiveIntensity: 0.55,
+        roughness: 0.3,
+        metalness: 0.72,
+        flatShading: true,
+      });
+      const coreMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 1.4,
+        roughness: 0.2,
+      });
+      this.disposables.geometries.push(rimGeo, hubGeo, toothGeo);
+      this.disposables.materials.push(brassMat, coreMat);
+      const rim = new THREE.Mesh(rimGeo, brassMat);
+      const hub = new THREE.Mesh(hubGeo, coreMat);
+      grp.add(rim, hub);
+      for (let t = 0; t < 8; t++) {
+        const ang = (t / 8) * Math.PI * 2;
+        const tooth = new THREE.Mesh(toothGeo, brassMat);
+        tooth.position.set(0, Math.cos(ang) * 0.68, Math.sin(ang) * 0.68);
+        tooth.rotation.x = ang;
+        grp.add(tooth);
+      }
+      this.gearTemplate = grp;
+    }
+
+    if (!this.rootWaveTemplate) {
+      const grp = new THREE.Group();
+      const ridgeGeo = new THREE.BoxGeometry(4.0, 0.32, 0.55);
+      const thornGeo = new THREE.ConeGeometry(0.22, 0.78, 5);
+      const barkMat = new THREE.MeshStandardMaterial({
+        color: 0x15803d,
+        emissive: 0x166534,
+        emissiveIntensity: 0.9,
+        roughness: 0.55,
+        flatShading: true,
+      });
+      const thornMat = new THREE.MeshStandardMaterial({
+        color: 0x84cc16,
+        emissive: 0x4d7c0f,
+        emissiveIntensity: 1.25,
+        roughness: 0.35,
+        flatShading: true,
+      });
+      this.disposables.geometries.push(ridgeGeo, thornGeo);
+      this.disposables.materials.push(barkMat, thornMat);
+      const ridge = new THREE.Mesh(ridgeGeo, barkMat);
+      ridge.position.y = 0.16;
+      grp.add(ridge);
+      for (let k = -2; k <= 2; k++) {
+        const thorn = new THREE.Mesh(thornGeo, thornMat);
+        thorn.position.set(k * 0.82, 0.5, 0);
+        thorn.rotation.z = k * -0.12;
+        grp.add(thorn);
+      }
+      this.rootWaveTemplate = grp;
+    }
+
+    if (!this.crimsonSlashTemplate) {
+      const grp = new THREE.Group();
+      const outerGeo = new THREE.TorusGeometry(2.15, 0.15, 8, 22, Math.PI * 0.78);
+      outerGeo.rotateX(Math.PI / 2);
+      outerGeo.rotateY(-Math.PI * 0.39);
+      const innerGeo = new THREE.TorusGeometry(1.9, 0.08, 6, 18, Math.PI * 0.72);
+      innerGeo.rotateX(Math.PI / 2);
+      innerGeo.rotateY(-Math.PI * 0.36);
+      const slashMat = new THREE.MeshStandardMaterial({
+        color: 0xf43f5e,
+        emissive: 0xe11d48,
+        emissiveIntensity: 1.9,
+        transparent: true,
+        opacity: 0.92,
+      });
+      const edgeMat = new THREE.MeshBasicMaterial({
+        color: 0xfecdd3,
+      });
+      this.disposables.geometries.push(outerGeo, innerGeo);
+      this.disposables.materials.push(slashMat, edgeMat);
+      const outer = new THREE.Mesh(outerGeo, slashMat);
+      outer.position.set(0, 0.32, 1.45);
+      const inner = new THREE.Mesh(innerGeo, edgeMat);
+      inner.position.set(0, 0.34, 1.45);
+      grp.add(outer, inner);
+      this.crimsonSlashTemplate = grp;
+    }
+
+    if (!this.tidalWaveTemplate) {
+      const grp = new THREE.Group();
+      const bodyGeo = new THREE.BoxGeometry(4.2, 0.56, 0.62);
+      const crestGeo = new THREE.ConeGeometry(0.28, 0.55, 5);
+      const waveMat = new THREE.MeshStandardMaterial({
+        color: 0x06b6d4,
+        emissive: 0x0e7490,
+        emissiveIntensity: 1.35,
+        transparent: true,
+        opacity: 0.88,
+        flatShading: true,
+      });
+      const foamMat = new THREE.MeshBasicMaterial({
+        color: 0xe0f2fe,
+      });
+      this.disposables.geometries.push(bodyGeo, crestGeo);
+      this.disposables.materials.push(waveMat, foamMat);
+      const body = new THREE.Mesh(bodyGeo, waveMat);
+      body.position.y = 0.28;
+      grp.add(body);
+      for (let k = -3; k <= 3; k++) {
+        const foam = new THREE.Mesh(crestGeo, foamMat);
+        foam.position.set(k * 0.58, 0.62, 0.14);
+        foam.rotation.x = 0.48;
+        grp.add(foam);
+      }
+      this.tidalWaveTemplate = grp;
     }
   }
 
@@ -3266,6 +3866,34 @@ export class StonegateEngine {
     return true;
   }
 
+  public getSettings(): GameSettings {
+    return { ...this.settings };
+  }
+
+  public updateSettings(patch: Partial<GameSettings>): void {
+    this.settings = { ...this.settings, ...patch };
+    saveSettings(this.settings);
+    this.audio.setVolumes(
+      this.settings.masterVolume,
+      this.settings.musicVolume,
+      this.settings.sfxVolume,
+    );
+    if (!this.settings.damageEffects) {
+      this.damageFlash = 0;
+    }
+    this.updateCrackStages();
+    this.pushHud(true);
+  }
+
+  private triggerHaptic(pattern: number | number[]): void {
+    if (!this.settings.vibration) return;
+    try {
+      navigator.vibrate?.(pattern);
+    } catch {
+      // Ignore unsupported vibration environments
+    }
+  }
+
   public activatePowerup(typeOrSlot: PowerupType | number): boolean {
     if (this.phase !== 'playing') return false;
     let type: PowerupType;
@@ -3273,6 +3901,7 @@ export class StonegateEngine {
       if (typeOrSlot < 0 || typeOrSlot > 2) return false;
       type = this.equippedPowerups[typeOrSlot];
     } else {
+      if (!this.equippedPowerups.includes(typeOrSlot)) return false;
       type = typeOrSlot;
     }
 
@@ -3288,49 +3917,127 @@ export class StonegateEngine {
     };
     this.savePowerups();
 
+    this.recordMissionProgress('use_powerups', 1, 'add');
+    this.achievementStats.powerupsUsed += 1;
+
     if (type === 'shield') {
       this.shieldSec = Math.max(this.shieldSec, spec.durationSec);
       this.spawnBurst(0, HOLE_CENTER_Y + 0.3, 0, 0x38bdf8, 16, 1.1);
+      this.audio.playPowerup();
     } else if (type === 'doubleCoins') {
       this.doubleCoinsSec = Math.max(this.doubleCoinsSec, spec.durationSec);
       this.spawnBurst(0, HOLE_CENTER_Y + 0.6, 0, 0xfacc15, 16, 1.1);
+      this.audio.playPowerup();
     } else if (type === 'slowTime') {
       this.slowTimeSec = Math.max(this.slowTimeSec, spec.durationSec);
       this.spawnBurst(0, HOLE_CENTER_Y + 0.4, 0, 0xa78bfa, 16, 1.1);
+      this.audio.playPowerup();
     } else if (type === 'shatter') {
-      const destroyedCount = this.projectiles.length;
+      let destroyedCount = 0;
+      const remainingProjectiles: typeof this.projectiles = [];
       for (const proj of this.projectiles) {
+        if (proj.state === 'passing' || proj.state === 'deflected') {
+          remainingProjectiles.push(proj);
+          continue;
+        }
+        destroyedCount += 1;
         this.spawnBurst(
           proj.group.position.x,
           proj.group.position.y,
           proj.group.position.z,
           0xf43f5e,
           14,
-          1.2,
+          1.25,
+        );
+        this.spawnBurst(
+          proj.group.position.x,
+          proj.group.position.y,
+          proj.group.position.z,
+          SHAPE_SPECS[proj.type].rimColor,
+          8,
+          1.0,
         );
         this.scene.remove(proj.group);
       }
-      this.projectiles = [];
-      this.score += destroyedCount * 2;
-      this.spawnBurst(0, HOLE_CENTER_Y + 0.5, 0, 0xf43f5e, 24, 1.5);
+      this.projectiles = remainingProjectiles;
+      const pts = destroyedCount * 2;
+      if (pts > 0) {
+        this.score += pts;
+        this.lastPoints = pts;
+        this.achievementStats.totalMatches += destroyedCount;
+        if (this.score > this.bestScore) {
+          this.bestScore = this.score;
+          this.saveNumber(BEST_SCORE_KEY, this.bestScore);
+        }
+        if (this.mode === 'endless' && this.score > this.achievementStats.endlessBestScore) {
+          this.achievementStats.endlessBestScore = this.score;
+        }
+      }
+      this.comboRingLife = 1.0;
+      this.comboRingMesh.visible = true;
+      this.comboRingMesh.scale.setScalar(1.0);
+      this.comboRingMat.color.setHex(0xf43f5e);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 0.28);
+      this.spawnBurst(0, HOLE_CENTER_Y + 0.5, 0, 0xf43f5e, 26, 1.6);
       this.audio.playShatter();
+      this.audio.playPowerup();
+
+      if (this.isBossArenaActive() && this.bossState === 'attacking' && destroyedCount > 0) {
+        this.bossBarrageCleared += destroyedCount;
+        if (
+          !this.bossPreStunActive &&
+          this.bossBarrageCleared >= this.bossBarrageTotal
+        ) {
+          this.triggerBossPreStunAbility();
+          this.saveAchievementStats();
+          this.pushHud(true);
+          return true;
+        }
+      }
+
+      if (
+        !this.isMinigame &&
+        this.mode === 'progressive' &&
+        !this.isBossLevelSelected()
+      ) {
+        const levelSpec = getLevelSpec(this.activeIsland, this.activeLevel);
+        if (levelSpec.targetScore !== null && this.score >= levelSpec.targetScore) {
+          this.saveAchievementStats();
+          this.completeCurrentLevel();
+          return true;
+        }
+      }
     } else if (type === 'heartSurge') {
-      this.hearts = Math.min(this.getActiveMaxHearts(), this.hearts + 1);
+      const maxH = this.getActiveMaxHearts();
+      if (this.hearts < maxH) {
+        this.hearts = Math.min(maxH, this.hearts + 1);
+      } else {
+        this.shieldSec = Math.max(this.shieldSec, 4);
+      }
       this.spawnBurst(0, HOLE_CENTER_Y + 0.5, 0, 0x10b981, 20, 1.3);
+      this.audio.playPowerup();
     } else if (type === 'focusSurge') {
       this.streak += 5;
+      if (this.streak > this.maxStreak) {
+        this.maxStreak = this.streak;
+      }
+      if (this.streak > this.achievementStats.maxStreakEver) {
+        this.achievementStats.maxStreakEver = this.streak;
+      }
+      this.recordMissionProgress('combo_streak', this.streak, 'max');
       this.spawnBurst(0, HOLE_CENTER_Y + 0.5, 0, 0xfacc15, 20, 1.3);
+      this.audio.playPowerup();
     } else if (type === 'gemMagnet') {
       this.coins += 25;
       this.runCoins += 25;
+      this.achievementStats.totalGemsEarned += 25;
       this.saveNumber(COINS_KEY, this.coins);
+      this.recordMissionProgress('run_coins', this.runCoins, 'max');
       this.spawnBurst(0, HOLE_CENTER_Y + 0.5, 0, 0x38bdf8, 22, 1.4);
+      this.audio.playPowerup();
     }
 
-    this.recordMissionProgress('use_powerups', 1, 'add');
-    this.achievementStats.powerupsUsed += 1;
     this.saveAchievementStats();
-    this.audio.playPowerup();
     this.pushHud(true);
     return true;
   }
@@ -3558,6 +4265,7 @@ export class StonegateEngine {
       this.bossBarrageFired = 0;
       this.bossBarrageCleared = 0;
       this.bossWaveSeq = 0;
+      this.bossTwilightComboIdx = 0;
       this.bossStunShape = null;
       this.bossStunTimer = 0;
       this.bossRecoverTimer = 0;
@@ -3667,6 +4375,8 @@ export class StonegateEngine {
     }
     this.audio.setMusicMode('paused');
     this.isHoldingRepelShield = false;
+    this.repelPulseTimer = 0;
+    this.repelCooldownTimer = 0;
     this.phase = 'paused';
     this.pushHud(true);
   }
@@ -3691,31 +4401,24 @@ export class StonegateEngine {
     if (this.phase !== 'playing' || !this.isBossArenaActive()) {
       return false;
     }
-    const slamIncoming =
+    if (
       this.bossSlamAnimTimer > 0 ||
-      this.bossPreStunSlamActive ||
-      this.groundHazards.some((h) => h.kind === 'shockwave' && !h.resolved);
-    const tailIncoming =
       this.bossTailAnimTimer > 0 ||
-      this.groundHazards.some((h) => h.kind === 'tail_whip' && !h.resolved);
-
-    if (this.activeIsland === 'autumn') {
-      return slamIncoming;
+      this.groundHazards.some((h) => !h.resolved)
+    ) {
+      return true;
     }
-    if (this.activeIsland === 'sunstone') {
-      return tailIncoming;
-    }
-    if (this.activeIsland === 'twilight') {
-      return slamIncoming || tailIncoming;
-    }
-    return false;
+    return this.bossPreStunActive && this.bossPreStunHasJump;
   }
 
   public canHoldRepelShieldInCurrentFight(): boolean {
     return (
       this.phase === 'playing' &&
       this.isBossArenaActive() &&
-      (this.activeIsland === 'azure' || this.activeIsland === 'twilight')
+      (this.activeIsland === 'azure' ||
+        this.activeIsland === 'olympus' ||
+        this.activeIsland === 'clockwork' ||
+        this.activeIsland === 'twilight')
     );
   }
 
@@ -3738,6 +4441,7 @@ export class StonegateEngine {
     this.stoneJumpY = 0.09;
     this.stonePulse = 0.05;
     this.audio.playJump();
+    this.triggerHaptic(12);
     this.spawnBurst(0, 0.15, 0, 0xfde047, 8, 0.75);
     this.pushHud(true);
   }
@@ -3762,11 +4466,112 @@ export class StonegateEngine {
     this.pushHud(true);
   }
 
-  public setHoldRepelShield(holding: boolean): void {
-    const next =
-      holding && this.canHoldRepelShieldInCurrentFight() && !this.stoneFrozen;
-    if (next !== this.isHoldingRepelShield) {
-      this.isHoldingRepelShield = next;
+  private isParryProjectile(p: ActiveProjectile): boolean {
+    return (
+      p.specialKind === 'shark' ||
+      p.specialKind === 'spear' ||
+      p.specialKind === 'gear'
+    );
+  }
+
+  private isSharkInParryRange(): boolean {
+    return this.projectiles.some(
+      (p) =>
+        this.isParryProjectile(p) &&
+        p.state === 'approaching' &&
+        p.dist <= SHARK_PARRY_RANGE,
+    );
+  }
+
+  private deflectSharkProjectile(p: ActiveProjectile): void {
+    p.state = 'deflected';
+    p.deflectAge = 0;
+    const lateralDir = p.id % 2 === 0 ? 1 : -1;
+    p.deflectVelX = lateralDir * (4.6 + Math.random() * 3.4);
+    p.deflectVelY = 7.4 + Math.random() * 2.6;
+    p.deflectVelZ = -15.5 - Math.random() * 3.5;
+    p.deflectSpinX = lateralDir * 9.5;
+    p.deflectSpinY = -lateralDir * 7.5;
+    p.deflectSpinZ = 11.5;
+
+    const burstHex =
+      p.specialKind === 'spear'
+        ? 0xfacc15
+        : p.specialKind === 'gear'
+          ? 0xf59e0b
+          : 0x2dd4bf;
+    this.stonePulse = 0.08;
+    this.shakeIntensity = Math.max(this.shakeIntensity, 0.18);
+    this.spawnBurst(
+      p.group.position.x,
+      p.group.position.y,
+      p.group.position.z,
+      burstHex,
+      22,
+      1.45,
+    );
+    this.spawnBurst(
+      p.group.position.x,
+      p.group.position.y,
+      p.group.position.z,
+      0xfef08a,
+      10,
+      1.1,
+    );
+    this.audio.playShieldBlock();
+    this.triggerHaptic(22);
+    if (p.specialKind === 'shark') {
+      this.setBossAlert('Shark Deflected!', 'azure', 1.15);
+    } else if (p.specialKind === 'spear') {
+      this.setBossAlert('Attack Deflected!', 'electric', 1.15);
+    } else {
+      this.setBossAlert('Attack Deflected!', 'jump', 1.15);
+    }
+
+    if (!this.bossPreStunActive && this.bossState === 'attacking') {
+      this.bossBarrageCleared += 1;
+      if (this.bossBarrageCleared >= this.bossBarrageTotal) {
+        this.triggerBossPreStunAbility();
+      }
+    }
+    this.pushHud(true);
+  }
+
+  public triggerRepelParry(): void {
+    if (
+      this.phase !== 'playing' ||
+      !this.canHoldRepelShieldInCurrentFight() ||
+      this.stoneFrozen ||
+      this.repelCooldownTimer > 0
+    ) {
+      return;
+    }
+
+    this.audio.unlock();
+    this.repelPulseTimer = 0.22;
+    this.repelCooldownTimer = 0.24;
+    this.isHoldingRepelShield = true;
+
+    // Deflect the closest approaching parryable projectile within the [!] near-stone parry window
+    let targetProj: ActiveProjectile | null = null;
+    let minDist = Infinity;
+    for (const p of this.projectiles) {
+      if (
+        this.isParryProjectile(p) &&
+        p.state === 'approaching' &&
+        p.dist <= SHARK_PARRY_RANGE &&
+        p.dist < minDist
+      ) {
+        minDist = p.dist;
+        targetProj = p;
+      }
+    }
+
+    if (targetProj) {
+      this.deflectSharkProjectile(targetProj);
+    } else {
+      this.stonePulse = Math.max(this.stonePulse, 0.03);
+      this.audio.playTurn('left');
       this.pushHud(true);
     }
   }
@@ -3951,38 +4756,9 @@ export class StonegateEngine {
     const wave = this.bossWaveSeq;
     this.bossWaveSeq += 1;
 
-    // Twilight Final Boss rotates across ALL 14 island mechanics
+    // Twilight Final Boss barrage is clean & readable; combined Titan assaults arrive after barrage before stun
     if (this.activeIsland === 'twilight') {
-      const cycle = wave % 9;
-      if (cycle === 1) {
-        this.triggerBossGroundSlam();
-      } else if (cycle === 2) {
-        this.spawnIcicleProjectile(island.boss.barrageSpeed);
-        return;
-      } else if (cycle === 3) {
-        this.spawnFireballProjectile(island.boss.barrageSpeed);
-        return;
-      } else if (cycle === 4) {
-        this.spawnSharkProjectile(island.boss.barrageSpeed);
-        return;
-      } else if (cycle === 5) {
-        this.triggerBossTailWhip();
-      } else if (cycle === 6) {
-        this.spawnHydraOrbProjectile(island.boss.barrageSpeed);
-        return;
-      } else if (cycle === 7) {
-        this.spawnFlowerBudProjectile(island.boss.barrageSpeed);
-        return;
-      }
-
-      const useSpore = cycle === 8 || wave % 5 === 0;
-      const useElectric = cycle === 0 || wave % 4 === 3;
-      this.spawnStandardBossShape({
-        speed: island.boss.barrageSpeed,
-        sporeHidden: useSpore,
-        electric: useElectric,
-        dashSurge: wave % 6 === 4,
-      });
+      this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
       return;
     }
 
@@ -4012,11 +4788,7 @@ export class StonegateEngine {
         break;
       }
       case 'azure': {
-        if (wave % 2 === 1) {
-          this.spawnSharkProjectile(island.boss.barrageSpeed);
-        } else {
-          this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
-        }
+        this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
         break;
       }
       case 'mycelium': {
@@ -4027,9 +4799,6 @@ export class StonegateEngine {
         break;
       }
       case 'sunstone': {
-        if (wave % 2 === 1) {
-          this.triggerBossTailWhip();
-        }
         this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
         break;
       }
@@ -4041,37 +4810,21 @@ export class StonegateEngine {
         break;
       }
       case 'prism': {
-        if (wave % 2 === 1) {
-          this.spawnHydraOrbProjectile(island.boss.barrageSpeed);
-        } else {
-          this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
-        }
+        this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
         break;
       }
       case 'olympus': {
         this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
-        if (wave % 2 === 1) {
-          this.spawnStandardBossShape({
-            speed: island.boss.barrageSpeed,
-            initialDist: BOSS_SPAWN_DIST + 2.25,
-          });
-          this.bossBarrageTotal += 1;
-        }
         break;
       }
       case 'crimson': {
         this.spawnStandardBossShape({
           speed: island.boss.barrageSpeed,
-          dashSurge: wave % 2 === 1,
+          dashSurge: wave % 3 === 1,
         });
         break;
       }
       case 'tidal': {
-        if (wave % 3 === 1 && !this.stoneFrozen) {
-          this.targetSteps += Math.random() < 0.5 ? 1 : -1;
-          this.setBossAlert('Maelstrom Surge! Stone Shifted', 'azure', 1.8);
-          this.spawnBurst(0, 0.5, 0, 0x22d3ee, 14, 1.1);
-        }
         this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
         break;
       }
@@ -4159,15 +4912,31 @@ export class StonegateEngine {
     this.spawnBurst(0, 1.48, BOSS_Z + 1.2, spec.rimColor, 7, 0.7);
   }
 
-  private triggerBossGroundSlam(): void {
+  private triggerBossGroundSlam(
+    hazardKind: 'shockwave' | 'root_wave' = 'shockwave',
+    showAlert = true,
+  ): void {
+    this.bossSlamHazardKind = hazardKind;
     this.bossSlamAnimTimer = this.bossSlamTotal;
     this.bossSlamReleased = false;
-    this.setBossAlert('Ground Slam! Press [SPACE] to Jump Shockwave', 'jump', 2.3);
+    if (showAlert) {
+      this.setBossAlert(
+        hazardKind === 'root_wave'
+          ? 'Root Quake! Press [SPACE] to Jump Vines!'
+          : 'Ground Slam! Press [SPACE] to Jump Shockwave',
+        'jump',
+        2.3,
+      );
+    }
     this.pushHud(true);
   }
 
   private releaseShockwaveHazard(): void {
     this.ensureBossSpecialTemplates();
+    if (this.bossSlamHazardKind === 'root_wave') {
+      this.releaseRootWaveHazard();
+      return;
+    }
     if (!this.shockwaveTemplate) return;
     const mesh = this.shockwaveTemplate.clone();
     mesh.position.set(0, 0.08, -BOSS_SPAWN_DIST);
@@ -4184,10 +4953,66 @@ export class StonegateEngine {
     this.spawnBurst(0, 0.35, BOSS_Z + 1.4, 0xf59e0b, 18, 1.45);
   }
 
-  private triggerBossTailWhip(): void {
+  private releaseRootWaveHazard(): void {
+    this.ensureBossSpecialTemplates();
+    if (!this.rootWaveTemplate) return;
+    const mesh = this.rootWaveTemplate.clone();
+    mesh.position.set(0, 0.08, -BOSS_SPAWN_DIST);
+    this.scene.add(mesh);
+    this.groundHazards.push({
+      kind: 'root_wave',
+      dist: BOSS_SPAWN_DIST,
+      speed: 9.6,
+      mesh,
+      resolved: false,
+    });
+    this.shakeIntensity = Math.max(this.shakeIntensity, 0.44);
+    this.audio.playSlam();
+    this.spawnBurst(0, 0.35, BOSS_Z + 1.4, 0x22c55e, 18, 1.4);
+  }
+
+  private releaseCrimsonSlashHazard(): void {
+    this.ensureBossSpecialTemplates();
+    if (!this.crimsonSlashTemplate) return;
+    const mesh = this.crimsonSlashTemplate.clone();
+    mesh.position.set(0, 0.12, -BOSS_SPAWN_DIST);
+    this.scene.add(mesh);
+    this.groundHazards.push({
+      kind: 'crimson_slash',
+      dist: BOSS_SPAWN_DIST,
+      speed: 10.2,
+      mesh,
+      resolved: false,
+    });
+    this.shakeIntensity = Math.max(this.shakeIntensity, 0.36);
+    this.audio.playTailWhip();
+    this.spawnBurst(0, 0.48, BOSS_Z + 1.5, 0xf43f5e, 16, 1.35);
+  }
+
+  private releaseTidalWaveHazard(): void {
+    this.ensureBossSpecialTemplates();
+    if (!this.tidalWaveTemplate) return;
+    const mesh = this.tidalWaveTemplate.clone();
+    mesh.position.set(0, 0.08, -BOSS_SPAWN_DIST);
+    this.scene.add(mesh);
+    this.groundHazards.push({
+      kind: 'tidal_wave',
+      dist: BOSS_SPAWN_DIST,
+      speed: 9.6,
+      mesh,
+      resolved: false,
+    });
+    this.shakeIntensity = Math.max(this.shakeIntensity, 0.42);
+    this.audio.playSlam();
+    this.spawnBurst(0, 0.4, BOSS_Z + 1.5, 0x22d3ee, 18, 1.4);
+  }
+
+  private triggerBossTailWhip(showAlert = true): void {
     this.bossTailAnimTimer = this.bossTailTotal;
     this.bossTailReleased = false;
-    this.setBossAlert('Serpent Tail Whip! Press [SPACE] to Jump', 'jump', 2.3);
+    if (showAlert) {
+      this.setBossAlert('Serpent Tail Whip! Press [SPACE] to Jump', 'jump', 2.3);
+    }
     this.pushHud(true);
   }
 
@@ -4209,7 +5034,7 @@ export class StonegateEngine {
     this.spawnBurst(0, 0.45, BOSS_Z + 1.5, 0xfbbf24, 15, 1.35);
   }
 
-  private spawnIcicleProjectile(speed: number): void {
+  private spawnIcicleProjectile(speed: number, showAlert = true): void {
     this.ensureBossSpecialTemplates();
     if (!this.icicleTemplate) return;
     const lane = LANE_DIR.boss;
@@ -4231,11 +5056,13 @@ export class StonegateEngine {
       specialKind: 'icicle',
     });
     this.titanRig.coreMat.emissive.setHex(0x0ea5e9);
-    this.setBossAlert('Unavoidable Icicle! Mash [SPACE] When Frozen', 'frost', 2.3);
+    if (showAlert) {
+      this.setBossAlert('Unavoidable Icicle! Mash [SPACE] When Frozen', 'frost', 2.3);
+    }
     this.spawnBurst(0, 1.55, BOSS_Z + 1.2, 0x0ea5e9, 9, 0.8);
   }
 
-  private spawnFlowerBudProjectile(speed: number): void {
+  private spawnFlowerBudProjectile(speed: number, showAlert = true): void {
     this.ensureBossSpecialTemplates();
     const type = this.pickNextShapeType();
     const template = this.getOrCreateShapeTemplate(type);
@@ -4302,11 +5129,13 @@ export class StonegateEngine {
     });
 
     this.titanRig.coreMat.emissive.setHex(0xf472b6);
-    this.setBossAlert('Sakura Bud! Rotate When It Blooms', 'sakura', 2.2);
+    if (showAlert) {
+      this.setBossAlert('Sakura Bud! Rotate When It Blooms', 'sakura', 2.2);
+    }
     this.spawnBurst(0, 1.52, BOSS_Z + 1.2, 0xf9a8d4, 9, 0.75);
   }
 
-  private spawnFireballProjectile(speed: number): void {
+  private spawnFireballProjectile(speed: number, showAlert = true): void {
     this.ensureBossSpecialTemplates();
     if (!this.fireballTemplate) return;
     const lane = LANE_DIR.boss;
@@ -4330,16 +5159,69 @@ export class StonegateEngine {
     this.bossMouthGlowTimer = 0.55;
     this.titanRig.coreMat.emissive.setHex(0xf97316);
     this.audio.playFireball();
-    this.setBossAlert('Mouth Fireball! Align CIRCLE (2 Hearts on Miss)', 'fire', 2.3);
+    if (showAlert) {
+      this.setBossAlert('Mouth Fireball! Align CIRCLE (2 Hearts on Miss)', 'fire', 2.3);
+    }
     this.spawnBurst(0, 3.65, BOSS_Z + 1.1, 0xfb923c, 12, 1.0);
   }
 
-  private spawnSharkProjectile(speed: number): void {
+  private spawnSharkProjectile(speed: number, showAlert = true): void {
     this.ensureBossSpecialTemplates();
     if (!this.sharkTemplate) return;
     const lane = LANE_DIR.boss;
+
+    // Sample the Leviathan's actual world-space open jaw position for launch
+    this.titanRig.headGroup.updateWorldMatrix(true, false);
+    _projVec.set(0, -0.14, 1.02).applyMatrix4(this.titanRig.headGroup.matrixWorld);
+    const jitterX = (Math.random() - 0.5) * 0.36;
+    const startX = _projVec.x + jitterX;
+    const startY = Math.max(2.6, _projVec.y);
+    const startDist = Math.max(BOSS_SPAWN_DIST, -_projVec.z);
+    const span = Math.max(0.1, startDist - STONE_ENTRY_DIST);
+    const arcPeak = 2.4 + ((this.nextId % 3) * 0.26);
+    const initPitch = Math.atan2(HOLE_CENTER_Y - startY + 4 * arcPeak, span);
+
     const group = this.sharkTemplate.clone();
-    group.position.set(0, HOLE_CENTER_Y, lane.nz * BOSS_SPAWN_DIST);
+    group.position.set(startX, startY, lane.nz * startDist);
+    group.rotation.y = lane.rotY;
+    group.rotation.z = -initPitch;
+    group.scale.setScalar(0.1);
+    this.scene.add(group);
+
+    this.projectiles.push({
+      id: this.nextId++,
+      type: 'circle',
+      side: 'boss',
+      group,
+      dist: startDist,
+      speed: speed * 2.15,
+      spawnAge: 0,
+      state: 'telegraph',
+      specialKind: 'shark',
+      sharkTailPivot: group.getObjectByName('sharkTailPivot') ?? undefined,
+      sharkStartX: startX,
+      sharkStartY: startY,
+      sharkStartDist: startDist,
+      sharkArcPeak: arcPeak,
+      sharkWakeAcc: 0,
+    });
+    this.bossMouthGlowTimer = 0.5;
+    this.titanRig.headGroup.rotation.x = -0.32;
+    this.titanRig.coreMat.emissive.setHex(0x2dd4bf);
+    this.audio.playShark();
+    if (showAlert) {
+      this.setBossAlert('Shark Attack! Click [E] at [!] to Deflect', 'azure', 2.4);
+    }
+    this.spawnBurst(startX, startY, lane.nz * startDist, 0x5eead4, 14, 1.15);
+    this.spawnBurst(startX, startY + 0.15, lane.nz * startDist, 0xe0f2fe, 8, 0.9);
+  }
+
+  private spawnSpearProjectile(speed: number): void {
+    this.ensureBossSpecialTemplates();
+    if (!this.spearTemplate) return;
+    const lane = LANE_DIR.boss;
+    const group = this.spearTemplate.clone();
+    group.position.set(0, HOLE_CENTER_Y + 0.15, lane.nz * BOSS_SPAWN_DIST);
     group.rotation.y = lane.rotY;
     group.scale.setScalar(0.1);
     this.scene.add(group);
@@ -4350,18 +5232,44 @@ export class StonegateEngine {
       side: 'boss',
       group,
       dist: BOSS_SPAWN_DIST,
-      speed: speed * 1.05,
+      speed: speed * 1.45,
       spawnAge: 0,
       state: 'telegraph',
-      specialKind: 'shark',
+      specialKind: 'spear',
     });
-    this.titanRig.coreMat.emissive.setHex(0x2dd4bf);
-    this.audio.playShark();
-    this.setBossAlert('Shark Attack! Hold [E] to Repel with Shield', 'azure', 2.4);
-    this.spawnBurst(0, 1.4, BOSS_Z + 1.2, 0x5eead4, 10, 0.9);
+    this.titanRig.coreMat.emissive.setHex(0xfacc15);
+    this.audio.playLightning();
+    this.spawnBurst(0, 1.65, BOSS_Z + 1.2, 0xfacc15, 11, 0.95);
   }
 
-  private spawnHydraOrbProjectile(speed: number): void {
+  private spawnGearProjectile(speed: number): void {
+    this.ensureBossSpecialTemplates();
+    if (!this.gearTemplate) return;
+    const lane = LANE_DIR.boss;
+    const group = this.gearTemplate.clone();
+    group.position.set(0, HOLE_CENTER_Y + 0.08, lane.nz * BOSS_SPAWN_DIST);
+    group.rotation.y = lane.rotY;
+    group.rotation.x = 0.25;
+    group.scale.setScalar(0.1);
+    this.scene.add(group);
+
+    this.projectiles.push({
+      id: this.nextId++,
+      type: 'circle',
+      side: 'boss',
+      group,
+      dist: BOSS_SPAWN_DIST,
+      speed: speed * 1.45,
+      spawnAge: 0,
+      state: 'telegraph',
+      specialKind: 'gear',
+    });
+    this.titanRig.coreMat.emissive.setHex(0xf59e0b);
+    this.audio.playSlam();
+    this.spawnBurst(0, 1.55, BOSS_Z + 1.2, 0xf59e0b, 11, 0.95);
+  }
+
+  private spawnHydraOrbProjectile(speed: number, showAlert = true): void {
     const lane = LANE_DIR.boss;
     const type = this.pickNextShapeType();
     const wrapper = new THREE.Group();
@@ -4389,7 +5297,9 @@ export class StonegateEngine {
       specialKind: 'hydra_orb',
     });
     this.titanRig.coreMat.emissive.setHex(0xe879f9);
-    this.setBossAlert('Hydra Crystal! Splits into 3 Sequential Shapes', 'hydra', 2.4);
+    if (showAlert) {
+      this.setBossAlert('Hydra Crystal! Splits into 3 Sequential Shapes', 'hydra', 2.4);
+    }
     this.spawnBurst(0, 1.55, BOSS_Z + 1.2, 0xe879f9, 10, 0.9);
   }
 
@@ -4400,7 +5310,7 @@ export class StonegateEngine {
 
     const shuffled = [...CLASSIC_SHAPE_ORDER].sort(() => Math.random() - 0.5);
     const chosen: ShapeType[] = shuffled.slice(0, 3);
-    const offsets = [0, 2.25, 4.5];
+    const offsets = [0, 2.8, 5.6];
 
     chosen.forEach((sType, idx) => {
       const template = this.getOrCreateShapeTemplate(sType);
@@ -4417,14 +5327,13 @@ export class StonegateEngine {
         side: 'boss',
         group,
         dist: d,
-        speed: Math.max(3.6, origin.speed * 0.94),
+        speed: Math.max(2.9, origin.speed * 0.9),
         spawnAge: 0.3,
         state: 'approaching',
         specialKind: 'hydra_mini',
       });
     });
 
-    this.bossBarrageTotal += 2;
     this.pushHud(true);
   }
 
@@ -4500,6 +5409,12 @@ export class StonegateEngine {
     const achievements = this.buildAchievementViews();
     const canJump = this.canStoneJumpInCurrentFight();
     const canHoldShield = this.canHoldRepelShieldInCurrentFight();
+    const sharkParryAlert =
+      this.phase === 'playing' &&
+      canHoldShield &&
+      !this.stoneFrozen &&
+      this.isSharkInParryRange();
+    const isRepelPulseActive = this.repelPulseTimer > 0;
     const key = [
       this.phase,
       this.mode,
@@ -4557,10 +5472,13 @@ export class StonegateEngine {
       this.stoneFrozen ? 1 : 0,
       Math.round(this.thawProgress * 20),
       this.bossControlsReversed ? 1 : 0,
-      this.isHoldingRepelShield ? 1 : 0,
+      isRepelPulseActive ? 1 : 0,
+      sharkParryAlert ? 1 : 0,
       this.underwaterVisualActive ? 1 : 0,
       this.bossAlertText ?? 'none',
       this.bossAlertTone,
+      this.damagePulseSeq,
+      JSON.stringify(this.settings),
     ].join('|');
 
     if (!force && key === this.lastHudKey) return;
@@ -4626,10 +5544,13 @@ export class StonegateEngine {
       isFrozen: this.stoneFrozen,
       thawProgress: this.thawProgress,
       isControlsReversed: this.bossControlsReversed,
-      isHoldingShield: this.isHoldingRepelShield,
+      isHoldingShield: isRepelPulseActive,
+      sharkParryAlert,
       isUnderwaterBoss: this.underwaterVisualActive,
       bossAlertText: this.bossAlertText,
       bossAlertTone: this.bossAlertTone,
+      settings: { ...this.settings },
+      damagePulseSeq: this.damagePulseSeq,
     });
   }
 
@@ -4702,12 +5623,52 @@ export class StonegateEngine {
     }
     this.leftRiftMesh.rotation.z += dt * 0.8;
     this.rightRiftMesh.rotation.z -= dt * 0.8;
+    this.leftInnerRiftMesh.rotation.z -= dt * 1.45;
+    this.rightInnerRiftMesh.rotation.z += dt * 1.45;
+    this.baseRuneRingMesh.rotation.z += dt * 0.28;
+    this.baseRuneRingMesh.position.y = 0.04 + floatY;
+
+    for (let i = 0; i < this.ambientMotes.length; i++) {
+      const m = this.ambientMotes[i];
+      _dummy.position.set(
+        m.x + Math.sin(elapsed * m.speed + m.phase) * m.radius,
+        m.y + Math.sin(elapsed * m.speed * 1.4 + m.phase) * 0.25,
+        m.z + Math.cos(elapsed * m.speed + m.phase) * m.radius,
+      );
+      _dummy.rotation.set(
+        elapsed * 0.7 + m.phase,
+        elapsed * 1.1 + m.phase,
+        0,
+      );
+      _dummy.scale.setScalar(
+        m.scale * (0.85 + Math.sin(elapsed * 2.2 + m.phase) * 0.2),
+      );
+      _dummy.updateMatrix();
+      this.ambientMotesMesh.setMatrixAt(i, _dummy.matrix);
+    }
+    this.ambientMotesMesh.instanceMatrix.needsUpdate = true;
 
     // Smooth blend between Main Menu (orbiting shapes + hero camera) and Gameplay (lanes + tactical camera)
     const isMenu = this.phase === 'title';
     const inBossArena = this.isBossArenaActive();
     this.standardIslandGroup.visible = !inBossArena;
     this.bossIslandGroup.visible = inBossArena;
+
+    if (inBossArena) {
+      const bossHpRatio =
+        this.bossMaxHp > 0 ? this.bossHp / this.bossMaxHp : 1;
+      const pulseSpeed = 2.8 + (1 - bossHpRatio) * 4.5;
+      const baseIntensity =
+        1.1 + (1 - bossHpRatio) * 1.6 + Math.sin(elapsed * pulseSpeed) * 0.35;
+      for (let i = 0; i < this.bossRuneCrystals.length; i++) {
+        const crystal = this.bossRuneCrystals[i];
+        crystal.rotation.y += dt * (1.2 + i * 0.15);
+        crystal.position.y = 2.65 + Math.sin(elapsed * 2.4 + i * 1.4) * 0.12;
+      }
+      for (let i = 0; i < this.bossRunePillarMats.length; i++) {
+        this.bossRunePillarMats[i].emissiveIntensity = baseIntensity;
+      }
+    }
 
     if (inBossArena !== this.lastBossShadowState) {
       this.lastBossShadowState = inBossArena;
@@ -5309,7 +6270,7 @@ export class StonegateEngine {
 
     const nextThreat = this.getNextIncomingProjectile();
 
-    if (this.damageFlash > 0.02) {
+    if (this.damageFlash > 0.02 && this.settings.damageEffects) {
       _targetColor.setHex(0xef4444);
       this.stoneBaseMat.emissive.copy(_targetColor);
       this.stoneBaseMat.emissiveIntensity = this.damageFlash * 0.7;
@@ -5453,7 +6414,8 @@ export class StonegateEngine {
       if (this.sporeCloudGroup) {
         const showSpore =
           inBossArena &&
-          (this.activeIsland === 'mycelium' || this.activeIsland === 'twilight') &&
+          (this.activeIsland === 'mycelium' ||
+            this.projectiles.some((p) => p.isSporeHidden && p.specialKind === 'normal')) &&
           this.bossState === 'attacking';
         this.sporeCloudGroup.visible = showSpore;
         if (showSpore) {
@@ -5494,12 +6456,50 @@ export class StonegateEngine {
         this.iceCageMesh.visible = false;
       }
 
-      if (this.isHoldingRepelShield && this.canHoldRepelShieldInCurrentFight() && !this.stoneFrozen) {
+      if (this.repelCooldownTimer > 0) {
+        this.repelCooldownTimer = Math.max(0, this.repelCooldownTimer - dt);
+      }
+      if (this.repelPulseTimer > 0) {
+        this.repelPulseTimer = Math.max(0, this.repelPulseTimer - dt);
+        this.isHoldingRepelShield = this.repelPulseTimer > 0;
+      } else {
+        this.isHoldingRepelShield = false;
+      }
+
+      if (
+        this.repelPulseTimer > 0 &&
+        this.canHoldRepelShieldInCurrentFight() &&
+        !this.stoneFrozen
+      ) {
+        const pulseT = 1 - this.repelPulseTimer / 0.22;
         this.repelShieldMesh.visible = true;
-        this.repelShieldMesh.rotation.y -= dt * 3.2;
-        this.repelShieldMesh.scale.setScalar(1 + Math.sin(elapsed * 9) * 0.04);
+        this.repelShieldMesh.rotation.y -= dt * 8.5;
+        this.repelShieldMesh.scale.setScalar(0.95 + Math.sin(pulseT * Math.PI) * 0.24);
+        this.repelShieldMat.opacity = 0.56 - pulseT * 0.25;
       } else {
         this.repelShieldMesh.visible = false;
+      }
+
+      const showSharkAlert =
+        inBossArena &&
+        this.canHoldRepelShieldInCurrentFight() &&
+        !this.stoneFrozen &&
+        this.isSharkInParryRange();
+      if (this.sharkAlertGroup) {
+        this.sharkAlertGroup.visible = showSharkAlert;
+        if (showSharkAlert) {
+          this.sharkAlertGroup.quaternion.copy(this.camera.quaternion);
+          this.sharkAlertGroup.position.set(
+            0,
+            3.88 + this.stoneJumpY + Math.sin(elapsed * 18) * 0.09,
+            0,
+          );
+          const alertPulse = 1 + Math.sin(elapsed * 24) * 0.14;
+          this.sharkAlertGroup.scale.setScalar(alertPulse);
+          this.sharkAlertRingMat.color.setHex(
+            Math.floor(elapsed * 14) % 2 === 0 ? 0xfacc15 : 0x2dd4bf,
+          );
+        }
       }
 
       // Ground Hazards (Amber Slam Shockwave & Sunstone Serpent Tail Whip)
@@ -5678,11 +6678,11 @@ export class StonegateEngine {
             p.dist = STONE_ENTRY_DIST + remaining * p.speed;
           } else {
             if (p.oscillatePhase !== undefined && p.baseSpeed !== undefined) {
-              p.speed = p.baseSpeed * (0.72 + Math.sin(elapsed * 4.6 + p.oscillatePhase) * 0.42);
+              p.speed = p.baseSpeed * (0.86 + Math.sin(elapsed * 4.0 + p.oscillatePhase) * 0.22);
             }
             if (p.dashSurge && !p.dashTriggered && p.dist <= 7.2) {
               p.dashTriggered = true;
-              p.speed *= 1.55;
+              p.speed *= 1.28;
               this.spawnBurst(0, HOLE_CENTER_Y, lane.nz * p.dist, 0xf43f5e, 10, 0.9);
             }
             p.dist -= p.speed * speedMult * dt;
@@ -5733,14 +6733,60 @@ export class StonegateEngine {
             p.sporeMaskMesh.rotation.y += dt * 2.5;
           }
 
+          let projX = lane.nx * p.dist;
           let projY = HOLE_CENTER_Y;
           if (p.specialKind === 'fireball') {
             const arcT = Math.max(0, Math.min(1, (p.dist - 5.2) / (BOSS_SPAWN_DIST - 5.2)));
             projY = HOLE_CENTER_Y + arcT * (3.65 - HOLE_CENTER_Y);
             p.group.rotation.x += dt * 6;
+          } else if (p.specialKind === 'spear') {
+            projY = HOLE_CENTER_Y + 0.15;
+            p.group.rotation.x += dt * 11;
+          } else if (p.specialKind === 'gear') {
+            projY = HOLE_CENTER_Y + 0.08;
+            p.group.rotation.z += dt * 13;
+          } else if (p.specialKind === 'shark') {
+            const startDist = p.sharkStartDist ?? BOSS_SPAWN_DIST;
+            const startX = p.sharkStartX ?? 0;
+            const startY = p.sharkStartY ?? 3.85;
+            const span = Math.max(0.1, startDist - STONE_ENTRY_DIST);
+            const u = THREE.MathUtils.clamp((startDist - p.dist) / span, 0, 1);
+            const arcPeak = p.sharkArcPeak ?? 2.65;
+            projY =
+              (1 - u) * startY +
+              u * HOLE_CENTER_Y +
+              4 * arcPeak * u * (1 - u);
+            projX = THREE.MathUtils.lerp(
+              startX,
+              lane.nx * p.dist,
+              Math.min(1, u * 1.45),
+            );
+
+            const dydu = HOLE_CENTER_Y - startY + 4 * arcPeak * (1 - 2 * u);
+            const pitchAngle = Math.atan2(dydu, span);
+            const swimWave = Math.sin(elapsed * 20 + p.id);
+            if (p.sharkTailPivot) {
+              p.sharkTailPivot.rotation.y = swimWave * 0.44;
+            }
+            p.group.rotation.y = lane.rotY + swimWave * 0.06;
+            p.group.rotation.z = -pitchAngle;
+            p.group.rotation.x = swimWave * 0.14;
+
+            p.sharkWakeAcc = (p.sharkWakeAcc ?? 0) + dt;
+            if (p.sharkWakeAcc >= 0.055) {
+              p.sharkWakeAcc = 0;
+              this.spawnBurst(
+                projX,
+                projY,
+                lane.nz * p.dist - 0.55,
+                0x67e8f9,
+                2,
+                0.45,
+              );
+            }
           }
 
-          p.group.position.set(lane.nx * p.dist, projY, lane.nz * p.dist);
+          p.group.position.set(projX, projY, lane.nz * p.dist);
 
           if (p.dist <= entryDist) {
             // Frostpeak Spire unavoidable icicle -> freezes stone without losing a heart
@@ -5760,10 +6806,10 @@ export class StonegateEngine {
                 this.spawnBurst(0, HOLE_CENTER_Y, -STONE_ENTRY_DIST, 0x0ea5e9, 18, 1.2);
                 this.setBossAlert('FROZEN! Mash [SPACE] to Thaw!', 'frost', 3.0);
               }
-              if (this.bossState === 'attacking') {
+              if (!this.bossPreStunActive && this.bossState === 'attacking') {
                 this.bossBarrageCleared += 1;
                 if (this.bossBarrageCleared >= this.bossBarrageTotal) {
-                  this.enterBossStunState();
+                  this.triggerBossPreStunAbility();
                 }
               }
               this.pushHud(true);
@@ -5771,22 +6817,13 @@ export class StonegateEngine {
               continue;
             }
 
-            // Azure Atoll Leviathan shark -> Hold [E] Repel Shield to block
-            if (p.specialKind === 'shark') {
-              this.scene.remove(p.group);
-              this.projectiles.splice(i, 1);
-              if (this.isHoldingRepelShield || this.shieldSec > 0) {
-                this.stonePulse = 0.06;
-                this.shakeIntensity = 0.16;
-                this.spawnBurst(0, HOLE_CENTER_Y, -STONE_ENTRY_DIST, 0x2dd4bf, 20, 1.35);
-                this.audio.playShieldBlock();
-                this.setBossAlert('Shark Repelled!', 'azure', 1.3);
-                this.bossBarrageCleared += 1;
-                if (this.bossState === 'attacking' && this.bossBarrageCleared >= this.bossBarrageTotal) {
-                  this.enterBossStunState();
-                }
-                this.pushHud(true);
+            // Azure Shark / Olympus Spear / Clockwork Gear -> Click [E] when [!] appears to deflect
+            if (this.isParryProjectile(p)) {
+              if (this.repelPulseTimer > 0 || this.shieldSec > 0) {
+                this.deflectSharkProjectile(p);
               } else {
+                this.scene.remove(p.group);
+                this.projectiles.splice(i, 1);
                 this.handleMismatchImpact(p.type, p.side, 1);
               }
               if (this.phase !== 'playing') break;
@@ -5856,6 +6893,50 @@ export class StonegateEngine {
             this.scene.remove(p.group);
             this.projectiles.splice(i, 1);
           }
+          continue;
+        }
+
+        if (p.state === 'deflected') {
+          p.deflectAge = (p.deflectAge ?? 0) + dt;
+          p.deflectVelY = (p.deflectVelY ?? 7) - 22 * dt;
+          p.group.position.x += (p.deflectVelX ?? 4.5) * dt;
+          p.group.position.y += (p.deflectVelY ?? 7) * dt;
+          p.group.position.z += (p.deflectVelZ ?? -15) * dt;
+          p.group.rotation.x += (p.deflectSpinX ?? 9) * dt;
+          p.group.rotation.y += (p.deflectSpinY ?? -7) * dt;
+          p.group.rotation.z += (p.deflectSpinZ ?? 11) * dt;
+          const deflectScale = Math.max(0.08, 1 - p.deflectAge / 0.85);
+          p.group.scale.setScalar(deflectScale);
+
+          p.sharkWakeAcc = (p.sharkWakeAcc ?? 0) + dt;
+          if (p.sharkWakeAcc >= 0.04) {
+            p.sharkWakeAcc = 0;
+            this.spawnBurst(
+              p.group.position.x,
+              p.group.position.y,
+              p.group.position.z,
+              0x5eead4,
+              2,
+              0.55,
+            );
+          }
+
+          if (
+            p.deflectAge >= 0.85 ||
+            p.group.position.y <= -0.6 ||
+            p.group.position.z <= BOSS_Z - 2.0
+          ) {
+            this.spawnBurst(
+              p.group.position.x,
+              Math.max(0.2, p.group.position.y),
+              p.group.position.z,
+              0x2dd4bf,
+              12,
+              1.0,
+            );
+            this.scene.remove(p.group);
+            this.projectiles.splice(i, 1);
+          }
         }
       }
     }
@@ -5890,6 +6971,12 @@ export class StonegateEngine {
         7,
         dt,
       );
+      this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.damp(
+        this.titanRig.bodyGroup.rotation.y,
+        0,
+        7,
+        dt,
+      );
       this.titanRig.headGroup.rotation.x = THREE.MathUtils.damp(
         this.titanRig.headGroup.rotation.x,
         0.34,
@@ -5920,7 +7007,9 @@ export class StonegateEngine {
     const swimSwayX =
       this.activeIsland === 'azure'
         ? Math.sin(elapsed * 2.2) * 0.55
-        : Math.sin(elapsed * 0.8) * 0.12;
+        : this.activeIsland === 'sunstone'
+          ? Math.sin(elapsed * 1.9) * 0.24
+          : Math.sin(elapsed * 0.8) * 0.12;
     this.titanRig.root.position.set(
       swimSwayX,
       floatY + Math.sin(elapsed * 2.1) * 0.08,
@@ -5962,23 +7051,78 @@ export class StonegateEngine {
       this.titanRig.rightArm.rotation.z = 0.06;
     }
 
-    // Serpent Tail Whip animation
+    // Serpent Tail Whip animation (real articulated tail coil back + sweeping lash forward)
     if (this.titanRig.serpentTailGroup.visible) {
       if (this.bossTailAnimTimer > 0) {
         this.bossTailAnimTimer = Math.max(0, this.bossTailAnimTimer - dt);
         const tp = 1 - this.bossTailAnimTimer / this.bossTailTotal;
-        const swing = Math.sin(tp * Math.PI * 1.5) * 1.15;
-        this.titanRig.serpentTailGroup.rotation.y = swing;
-        this.titanRig.tailSegments.forEach((seg, idx) => {
-          seg.rotation.y = swing * (0.25 + idx * 0.14);
-        });
-        if (tp >= 0.48 && !this.bossTailReleased) {
-          this.bossTailReleased = true;
-          this.releaseTailWhipHazard();
+        const segCount = this.titanRig.tailSegments.length;
+
+        if (tp < 0.42) {
+          // Phase 1: Wind up — coil torso & lift tail high/back
+          const w = tp / 0.42;
+          const easeW = w * w * (3 - 2 * w);
+          this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.lerp(0, -0.45, easeW);
+          this.titanRig.serpentTailGroup.rotation.y = THREE.MathUtils.lerp(0, -0.95, easeW);
+          this.titanRig.serpentTailGroup.rotation.z = THREE.MathUtils.lerp(0, 0.62, easeW);
+          this.titanRig.tailSegments.forEach((seg, idx) => {
+            seg.rotation.y = THREE.MathUtils.lerp(0.18, -0.26 - idx * 0.04, easeW);
+            seg.rotation.z = THREE.MathUtils.lerp(0.04, 0.16, easeW);
+          });
+        } else if (tp < 0.72) {
+          // Phase 2: Whip strike — violent snap forward across +Z toward the Stonegate
+          const s = (tp - 0.42) / 0.3;
+          const snap = 1 - Math.pow(1 - s, 3);
+          this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.lerp(-0.45, 0.52, snap);
+          this.titanRig.serpentTailGroup.rotation.y = THREE.MathUtils.lerp(-0.95, 1.58, snap);
+          this.titanRig.serpentTailGroup.rotation.z = THREE.MathUtils.lerp(0.62, -0.18, snap);
+          this.titanRig.tailSegments.forEach((seg, idx) => {
+            const frac = idx / Math.max(1, segCount - 1);
+            const lag = Math.max(0, Math.min(1, s * 1.4 - frac * 0.42));
+            const whipSnap = 1 - Math.pow(1 - lag, 2);
+            seg.rotation.y = THREE.MathUtils.lerp(-0.26 - idx * 0.04, 0.34, whipSnap);
+            seg.rotation.z = THREE.MathUtils.lerp(0.16, -0.08, whipSnap);
+          });
+          if (tp >= 0.55 && !this.bossTailReleased) {
+            this.bossTailReleased = true;
+            this.releaseTailWhipHazard();
+          }
+        } else {
+          // Phase 3: Follow-through settle back to resting coil
+          const r = (tp - 0.72) / 0.28;
+          const easeR = r * r * (3 - 2 * r);
+          this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.lerp(0.52, 0, easeR);
+          this.titanRig.serpentTailGroup.rotation.y = THREE.MathUtils.lerp(1.58, 0, easeR);
+          this.titanRig.serpentTailGroup.rotation.z = THREE.MathUtils.lerp(-0.18, 0, easeR);
+          this.titanRig.tailSegments.forEach((seg, idx) => {
+            const idleY = 0.18 + Math.sin(elapsed * 3.1 - idx * 0.65) * 0.1;
+            seg.rotation.y = THREE.MathUtils.lerp(0.34, idleY, easeR);
+            seg.rotation.z = THREE.MathUtils.lerp(-0.08, 0.04, easeR);
+          });
         }
       } else {
-        this.titanRig.serpentTailGroup.rotation.y = Math.sin(elapsed * 2.4) * 0.22;
+        this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.damp(
+          this.titanRig.bodyGroup.rotation.y,
+          0,
+          8,
+          dt,
+        );
+        this.titanRig.serpentTailGroup.rotation.y = Math.sin(elapsed * 2.2) * 0.16;
+        this.titanRig.serpentTailGroup.rotation.z = Math.cos(elapsed * 2.6) * 0.05;
+        const rattleStart = Math.max(0, this.titanRig.tailSegments.length - 2);
+        this.titanRig.tailSegments.forEach((seg, idx) => {
+          const rattleJitter = idx >= rattleStart ? Math.sin(elapsed * 26 + idx) * 0.08 : 0;
+          seg.rotation.y = 0.18 + Math.sin(elapsed * 3.1 - idx * 0.65) * 0.1 + rattleJitter;
+          seg.rotation.z = 0.04 + Math.cos(elapsed * 2.5 - idx * 0.5) * 0.04;
+        });
       }
+    } else {
+      this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.damp(
+        this.titanRig.bodyGroup.rotation.y,
+        0,
+        8,
+        dt,
+      );
     }
 
     // Leviathan fin undulation
@@ -6009,16 +7153,33 @@ export class StonegateEngine {
     const island = getIslandSpec(this.activeIsland);
 
     if (this.bossState === 'attacking') {
-      if (this.bossPreStunSlamActive) {
-        this.bossPreStunSlamTimer -= dt;
-        const slamWaveRemaining = this.groundHazards.some(
-          (h) => h.kind === 'shockwave' && (!h.resolved || h.dist > 0.15),
+      if (this.bossPreStunActive) {
+        this.bossPreStunTimer -= dt;
+        for (let q = this.bossPreStunQueue.length - 1; q >= 0; q--) {
+          const item = this.bossPreStunQueue[q];
+          item.delay -= dt * (this.stoneFrozen ? 0.25 : slowSpawnMult);
+          if (item.delay <= 0) {
+            this.bossPreStunQueue.splice(q, 1);
+            item.action();
+          }
+        }
+        const hazardRemaining = this.groundHazards.some(
+          (h) => !h.resolved || h.dist > 0.15,
+        );
+        const projectileRemaining = this.projectiles.some(
+          (p) =>
+            p.side === 'boss' &&
+            (p.state === 'telegraph' || p.state === 'approaching'),
         );
         if (
-          (this.bossSlamReleased && !slamWaveRemaining) ||
-          this.bossPreStunSlamTimer <= 0
+          (this.bossPreStunQueue.length === 0 &&
+            this.bossSlamAnimTimer <= 0 &&
+            this.bossTailAnimTimer <= 0 &&
+            !this.stoneFrozen &&
+            !hazardRemaining &&
+            !projectileRemaining) ||
+          this.bossPreStunTimer <= 0
         ) {
-          this.bossPreStunSlamActive = false;
           this.enterBossStunState();
           this.pushHud(true);
         }
@@ -6137,6 +7298,7 @@ export class StonegateEngine {
         this.hitstopTimer = 0.06;
         this.shakeIntensity = 0.45;
         this.audio.playBossHit();
+        this.triggerHaptic([22, 24, 34]);
 
         const pts = this.bossHp <= 0 ? 25 : 10;
         const coinsEarned = this.doubleCoinsSec > 0 ? pts * 2 : pts;
@@ -6195,11 +7357,10 @@ export class StonegateEngine {
     }
   }
 
-  private triggerPreStunBossSlam(): void {
-    // Discard remaining approaching barrage blocks so the player focuses on the final ground slam
+  private clearApproachingBossProjectiles(): void {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const proj = this.projectiles[i];
-      if (proj.state !== 'passing') {
+      if (proj.state !== 'passing' && proj.state !== 'deflected') {
         this.spawnBurst(
           proj.group.position.x,
           proj.group.position.y,
@@ -6212,17 +7373,219 @@ export class StonegateEngine {
         this.projectiles.splice(i, 1);
       }
     }
+  }
 
-    this.bossPreStunSlamActive = true;
-    this.bossPreStunSlamTimer = 2.8;
-    this.triggerBossGroundSlam();
-    this.setBossAlert('Final Ground Slam! Jump [SPACE]!', 'jump', 2.4);
+  private triggerBossPreStunAbility(): void {
+    this.clearApproachingBossProjectiles();
+    const island = getIslandSpec(this.activeIsland);
+    const baseSpeed = island.boss.barrageSpeed;
+
+    this.bossPreStunActive = true;
+    this.bossPreStunQueue = [];
+    this.bossPreStunHasJump = false;
+    this.bossPreStunTimer = 9.5;
+
+    switch (this.activeIsland) {
+      case 'meadow': {
+        this.bossPreStunHasJump = true;
+        this.bossPreStunTimer = 4.2;
+        this.triggerBossGroundSlam('root_wave', false);
+        this.setBossAlert('Root Quake! Press [SPACE] to Jump Vines!', 'jump', 2.6);
+        break;
+      }
+      case 'autumn': {
+        this.bossPreStunHasJump = true;
+        this.bossPreStunTimer = 3.8;
+        this.triggerBossGroundSlam('shockwave', false);
+        this.setBossAlert('Final Ground Slam! Jump [SPACE]!', 'jump', 2.4);
+        break;
+      }
+      case 'sakura': {
+        this.bossPreStunTimer = 8.5;
+        this.spawnFlowerBudProjectile(baseSpeed, false);
+        this.bossPreStunQueue.push({
+          delay: 1.05,
+          action: () => this.spawnFlowerBudProjectile(baseSpeed, false),
+        });
+        this.setBossAlert('Blossom Finale! Match Both Blooming Buds!', 'sakura', 2.8);
+        break;
+      }
+      case 'frost': {
+        this.bossPreStunTimer = 11.5;
+        this.spawnIcicleProjectile(baseSpeed * 1.15, false);
+        this.setBossAlert('Glacial Hail! Mash [SPACE] When Frozen!', 'frost', 2.8);
+        break;
+      }
+      case 'volcanic': {
+        this.bossPreStunTimer = 8.5;
+        this.spawnFireballProjectile(baseSpeed, false);
+        this.bossPreStunQueue.push({
+          delay: 0.95,
+          action: () => this.spawnFireballProjectile(baseSpeed, false),
+        });
+        this.setBossAlert('Magma Eruption! Align CIRCLE for Twin Fireballs!', 'fire', 2.8);
+        break;
+      }
+      case 'azure': {
+        this.bossPreStunTimer = 12.0;
+        for (let s = 0; s < 5; s++) {
+          this.bossPreStunQueue.push({
+            delay: s * 0.72,
+            action: () => this.spawnSharkProjectile(baseSpeed * 1.25, false),
+          });
+        }
+        this.setBossAlert('5-Shark Volley! Click [E] at [!] to Deflect!', 'azure', 3.4);
+        break;
+      }
+      case 'mycelium': {
+        this.bossPreStunTimer = 8.5;
+        this.bossControlsReversed = true;
+        this.bossReverseTimer = 4.8;
+        this.bossPreStunQueue.push(
+          {
+            delay: 0.15,
+            action: () =>
+              this.spawnStandardBossShape({ speed: baseSpeed, sporeHidden: true }),
+          },
+          {
+            delay: 1.35,
+            action: () =>
+              this.spawnStandardBossShape({ speed: baseSpeed, sporeHidden: true }),
+          },
+        );
+        this.setBossAlert('Spore Mirage! Controls Reversed—Watch the Cloud!', 'spore', 3.0);
+        break;
+      }
+      case 'sunstone': {
+        this.bossPreStunHasJump = true;
+        this.bossPreStunTimer = 4.2;
+        this.triggerBossTailWhip(false);
+        this.setBossAlert('Serpent Tail Whip! Press [SPACE] to Jump', 'jump', 2.6);
+        break;
+      }
+      case 'cloudhaven': {
+        this.bossPreStunTimer = 8.5;
+        this.bossLightningFlashTimer = 0.45;
+        this.lightningBoltMesh.visible = true;
+        this.audio.playLightning();
+        this.bossPreStunQueue.push(
+          {
+            delay: 0.1,
+            action: () =>
+              this.spawnStandardBossShape({ speed: baseSpeed * 1.12, electric: true }),
+          },
+          {
+            delay: 1.05,
+            action: () =>
+              this.spawnStandardBossShape({ speed: baseSpeed * 1.12, electric: true }),
+          },
+        );
+        this.setBossAlert('Lightning Tempest! Electric Surge (2 Hearts on Miss)!', 'electric', 2.8);
+        break;
+      }
+      case 'prism': {
+        this.bossPreStunTimer = 9.5;
+        this.spawnHydraOrbProjectile(baseSpeed, false);
+        this.setBossAlert('Hydra Crystal! Splits into 3 Sequential Shapes', 'hydra', 2.9);
+        break;
+      }
+      case 'olympus': {
+        this.bossPreStunTimer = 9.5;
+        for (let k = 0; k < 3; k++) {
+          this.bossPreStunQueue.push({
+            delay: k * 0.85,
+            action: () => this.spawnSpearProjectile(baseSpeed),
+          });
+        }
+        this.setBossAlert('Olympic Spear Volley! Click [E] at [!] to Deflect!', 'electric', 3.0);
+        break;
+      }
+      case 'crimson': {
+        this.bossPreStunHasJump = true;
+        this.bossPreStunTimer = 5.5;
+        this.releaseCrimsonSlashHazard();
+        this.bossPreStunQueue.push({
+          delay: 1.05,
+          action: () => this.releaseCrimsonSlashHazard(),
+        });
+        this.setBossAlert('Crimson Iaido Slash! Jump [SPACE] Over Waves!', 'jump', 2.9);
+        break;
+      }
+      case 'tidal': {
+        this.bossPreStunHasJump = true;
+        this.bossPreStunTimer = 5.2;
+        if (!this.stoneFrozen) {
+          this.targetSteps += Math.random() < 0.5 ? 1 : -1;
+          this.spawnBurst(0, 0.5, 0, 0x22d3ee, 16, 1.2);
+          this.audio.playTurn('right');
+        }
+        this.bossPreStunQueue.push({
+          delay: 0.55,
+          action: () => this.releaseTidalWaveHazard(),
+        });
+        this.setBossAlert('Maelstrom Anchor! Stone Shifted—Jump [SPACE]!', 'azure', 2.9);
+        break;
+      }
+      case 'clockwork': {
+        this.bossPreStunTimer = 9.5;
+        for (let k = 0; k < 3; k++) {
+          this.bossPreStunQueue.push({
+            delay: k * 0.85,
+            action: () => this.spawnGearProjectile(baseSpeed),
+          });
+        }
+        this.setBossAlert('Chrono Saw-Gears! Click [E] at [!] to Deflect!', 'jump', 3.0);
+        break;
+      }
+      case 'twilight': {
+        this.bossPreStunTimer = 12.5;
+        const combo = this.bossTwilightComboIdx % 4;
+        this.bossTwilightComboIdx += 1;
+        this.setBossAlert('Twilight Finale! Combined Titan Assault!', 'hydra', 3.4);
+
+        if (combo === 0) {
+          this.bossPreStunHasJump = true;
+          this.triggerBossGroundSlam('shockwave', false);
+          this.bossPreStunQueue.push(
+            { delay: 0.9, action: () => this.spawnSharkProjectile(baseSpeed * 1.15, false) },
+            { delay: 1.65, action: () => this.spawnSharkProjectile(baseSpeed * 1.15, false) },
+            { delay: 2.4, action: () => this.spawnSharkProjectile(baseSpeed * 1.15, false) },
+          );
+        } else if (combo === 1) {
+          this.bossPreStunHasJump = true;
+          this.triggerBossTailWhip(false);
+          this.bossPreStunQueue.push({
+            delay: 1.25,
+            action: () => this.spawnHydraOrbProjectile(baseSpeed, false),
+          });
+        } else if (combo === 2) {
+          this.bossPreStunHasJump = true;
+          this.releaseCrimsonSlashHazard();
+          this.bossPreStunQueue.push(
+            { delay: 1.05, action: () => this.spawnFireballProjectile(baseSpeed, false) },
+            { delay: 2.05, action: () => this.releaseCrimsonSlashHazard() },
+          );
+        } else {
+          this.bossPreStunHasJump = true;
+          this.releaseTidalWaveHazard();
+          this.bossPreStunQueue.push(
+            { delay: 0.95, action: () => this.spawnSpearProjectile(baseSpeed) },
+            { delay: 1.8, action: () => this.spawnSpearProjectile(baseSpeed) },
+            { delay: 2.65, action: () => this.spawnSpearProjectile(baseSpeed) },
+          );
+        }
+        break;
+      }
+    }
   }
 
   private enterBossStunState(): void {
     this.clearGroundHazards();
-    this.bossPreStunSlamActive = false;
-    this.bossPreStunSlamTimer = 0;
+    this.bossPreStunActive = false;
+    this.bossPreStunTimer = 0;
+    this.bossPreStunQueue.length = 0;
+    this.bossPreStunHasJump = false;
+    this.bossSlamHazardKind = 'shockwave';
     this.bossControlsReversed = false;
     this.bossReverseTimer = 0;
     this.mirageRingMesh.visible = false;
@@ -6417,6 +7780,7 @@ export class StonegateEngine {
 
     this.successFlash = 1.0;
     this.stonePulse = 0.06 + (mult - 1) * 0.012;
+    this.triggerHaptic(mult > prevMult ? [14, 24, 18] : 10);
 
     // Translucent cube aura burst
     this.passAuraLife = 1.0;
@@ -6465,17 +7829,15 @@ export class StonegateEngine {
     // Trigger stone hole pass-through particle system (radial rim burst + rising crown motes)
     this.spawnStoneHolePassEffects(type, side, mult);
 
-    // Boss Battle Barrage Progress -> Stun Boss (Amber Colossus smashes ground right before stun)
+    // Boss Battle Barrage Progress -> Trigger Boss Pre-Stun Signature Ability before Stun
     if (this.isBossArenaActive() && this.bossState === 'attacking') {
-      this.bossBarrageCleared += 1;
-      if (!this.bossPreStunSlamActive && this.bossBarrageCleared >= this.bossBarrageTotal) {
-        if (this.activeIsland === 'autumn') {
-          this.triggerPreStunBossSlam();
-        } else {
-          this.enterBossStunState();
+      if (!this.bossPreStunActive) {
+        this.bossBarrageCleared += 1;
+        if (this.bossBarrageCleared >= this.bossBarrageTotal) {
+          this.triggerBossPreStunAbility();
+          this.pushHud(true);
+          return;
         }
-        this.pushHud(true);
-        return;
       }
     }
 
@@ -6529,6 +7891,7 @@ export class StonegateEngine {
       this.spawnBurst(hitX, HOLE_CENTER_Y, hitZ, 0x38bdf8, 20, 1.35);
       this.spawnBurst(hitX, HOLE_CENTER_Y, hitZ, spec.rimColor, 10, 1.1);
       this.audio.playShieldBlock();
+      this.triggerHaptic(18);
       this.pushHud(true);
       return;
     }
@@ -6539,11 +7902,13 @@ export class StonegateEngine {
       this.hitstopTimer = 0.045;
       this.shakeIntensity = 0.24;
       this.damageFlash = 0.85;
+      this.damagePulseSeq += 1;
       this.stonePulse = -0.055;
       this.comboHaloMesh.visible = false;
       this.spawnBurst(hitX, HOLE_CENTER_Y, hitZ, spec.color, 14, 1.1);
       this.spawnBurst(hitX, HOLE_CENTER_Y, hitZ, 0xef4444, 8, 0.9);
       this.audio.playHit();
+      this.triggerHaptic([24, 30, 24]);
       this.pushHud(true);
       return;
     }
@@ -6555,6 +7920,7 @@ export class StonegateEngine {
     this.hitstopTimer = 0.055;
     this.shakeIntensity = heartDamage >= 2 ? 0.5 : 0.34;
     this.damageFlash = 1.0;
+    this.damagePulseSeq += 1;
     this.stonePulse = -0.075;
     this.comboHaloMesh.visible = false;
 
@@ -6575,8 +7941,10 @@ export class StonegateEngine {
       this.shakeIntensity = 0.56;
       this.audio.setMusicMode('gameover');
       this.audio.playGameOver();
+      this.triggerHaptic([50, 40, 80]);
     } else {
       this.audio.playHit();
+      this.triggerHaptic([28, 35, 28]);
     }
 
     this.pushHud(true);
@@ -6814,7 +8182,7 @@ export class StonegateEngine {
     }
 
     this.shakeIntensity = THREE.MathUtils.damp(this.shakeIntensity, 0, 14, dt);
-    if (this.shakeIntensity > 0.002) {
+    if (this.settings.screenShake && this.shakeIntensity > 0.002) {
       this.camera.position.set(
         this.currentCamPos.x + (Math.random() - 0.5) * this.shakeIntensity,
         this.currentCamPos.y + (Math.random() - 0.5) * this.shakeIntensity,

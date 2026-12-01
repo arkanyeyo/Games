@@ -390,6 +390,10 @@ export class GameAudio {
 
   private clipCache = new Map<SoundClipId, AudioBuffer>();
   private muted = false;
+  private masterVolume = 0.8;
+  private musicVolume = 0.7;
+  private sfxVolume = 1.0;
+  private modeBaseMusicGain = 0.24;
   private musicMode: MusicMode = 'menu';
   private songVariant = 0;
   private musicStep = 0;
@@ -456,7 +460,7 @@ export class GameAudio {
     this.saveMutedPreference(muted);
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(
-        muted ? 0 : 0.88,
+        muted ? 0 : this.masterVolume,
         this.ctx.currentTime,
         0.02,
       );
@@ -465,6 +469,32 @@ export class GameAudio {
 
   public isMuted(): boolean {
     return this.muted;
+  }
+
+  public setVolumes(masterPct: number, musicPct: number, sfxPct: number): void {
+    this.masterVolume = Math.max(0, Math.min(1, masterPct / 100));
+    this.musicVolume = Math.max(0, Math.min(1, musicPct / 100));
+    this.sfxVolume = Math.max(0, Math.min(1, sfxPct / 100));
+
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(
+        this.muted ? 0 : this.masterVolume,
+        now,
+        0.02,
+      );
+    }
+    if (this.musicBusGain) {
+      this.musicBusGain.gain.setTargetAtTime(
+        this.modeBaseMusicGain * this.musicVolume,
+        now,
+        0.03,
+      );
+    }
+    if (this.sfxGain) {
+      this.sfxGain.gain.setTargetAtTime(this.sfxVolume, now, 0.02);
+    }
   }
 
   public unlock(): void {
@@ -625,39 +655,65 @@ export class GameAudio {
 
     const now = ctx.currentTime;
     if (mode === 'menu') {
+      this.modeBaseMusicGain = 0.24;
       this.menuGain.gain.setTargetAtTime(1.0, now, 0.35);
       this.gameplayGain.gain.setTargetAtTime(0.0, now, 0.25);
       this.bossGain.gain.setTargetAtTime(0.0, now, 0.25);
       this.minigameGain.gain.setTargetAtTime(0.0, now, 0.2);
-      this.musicBusGain.gain.setTargetAtTime(0.24, now, 0.25);
+      this.musicBusGain.gain.setTargetAtTime(
+        this.modeBaseMusicGain * this.musicVolume,
+        now,
+        0.25,
+      );
       this.musicFilter.frequency.setTargetAtTime(1450, now, 0.35);
     } else if (mode === 'gameplay') {
+      this.modeBaseMusicGain = 0.23;
       this.menuGain.gain.setTargetAtTime(0.0, now, 0.28);
       this.gameplayGain.gain.setTargetAtTime(1.0, now, 0.35);
       this.bossGain.gain.setTargetAtTime(0.0, now, 0.25);
       this.minigameGain.gain.setTargetAtTime(0.0, now, 0.2);
-      this.musicBusGain.gain.setTargetAtTime(0.23, now, 0.25);
+      this.musicBusGain.gain.setTargetAtTime(
+        this.modeBaseMusicGain * this.musicVolume,
+        now,
+        0.25,
+      );
       this.musicFilter.frequency.setTargetAtTime(2100, now, 0.35);
     } else if (mode === 'boss') {
+      this.modeBaseMusicGain = 0.3;
       this.menuGain.gain.setTargetAtTime(0.0, now, 0.2);
       this.gameplayGain.gain.setTargetAtTime(0.0, now, 0.2);
       this.bossGain.gain.setTargetAtTime(1.0, now, 0.22);
       this.minigameGain.gain.setTargetAtTime(0.0, now, 0.2);
-      this.musicBusGain.gain.setTargetAtTime(0.3, now, 0.2);
+      this.musicBusGain.gain.setTargetAtTime(
+        this.modeBaseMusicGain * this.musicVolume,
+        now,
+        0.2,
+      );
       this.musicFilter.frequency.setTargetAtTime(3400, now, 0.25);
     } else if (mode === 'minigame') {
+      this.modeBaseMusicGain = 0.34;
       this.menuGain.gain.setTargetAtTime(0.0, now, 0.12);
       this.gameplayGain.gain.setTargetAtTime(0.0, now, 0.12);
       this.bossGain.gain.setTargetAtTime(0.0, now, 0.12);
       this.minigameGain.gain.setTargetAtTime(1.0, now, 0.08);
-      this.musicBusGain.gain.setTargetAtTime(0.34, now, 0.12);
+      this.musicBusGain.gain.setTargetAtTime(
+        this.modeBaseMusicGain * this.musicVolume,
+        now,
+        0.12,
+      );
       this.musicFilter.frequency.setTargetAtTime(5200, now, 0.12);
     } else if (mode === 'paused') {
       // Duck and warm-filter music while paused
-      this.musicBusGain.gain.setTargetAtTime(0.11, now, 0.2);
+      this.modeBaseMusicGain = 0.11;
+      this.musicBusGain.gain.setTargetAtTime(
+        this.modeBaseMusicGain * this.musicVolume,
+        now,
+        0.2,
+      );
       this.musicFilter.frequency.setTargetAtTime(650, now, 0.2);
     } else {
       // Fade music gently out on game over
+      this.modeBaseMusicGain = 0.0;
       this.menuGain.gain.setTargetAtTime(0.0, now, 0.35);
       this.gameplayGain.gain.setTargetAtTime(0.0, now, 0.35);
       this.bossGain.gain.setTargetAtTime(0.0, now, 0.35);
@@ -684,10 +740,10 @@ export class GameAudio {
       compressor.release.value = 0.14;
 
       const masterGain = ctx.createGain();
-      masterGain.gain.value = this.muted ? 0 : 0.88;
+      masterGain.gain.value = this.muted ? 0 : this.masterVolume;
 
       const sfxGain = ctx.createGain();
-      sfxGain.gain.value = 1.0;
+      sfxGain.gain.value = this.sfxVolume;
 
       const musicFilter = ctx.createBiquadFilter();
       musicFilter.type = 'lowpass';
@@ -695,7 +751,7 @@ export class GameAudio {
       musicFilter.Q.value = 0.6;
 
       const musicBusGain = ctx.createGain();
-      musicBusGain.gain.value = 0.24;
+      musicBusGain.gain.value = this.modeBaseMusicGain * this.musicVolume;
 
       const menuGain = ctx.createGain();
       menuGain.gain.value = this.musicMode === 'menu' ? 1.0 : 0.0;
