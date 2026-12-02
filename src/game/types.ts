@@ -65,7 +65,13 @@ export type StoneAccessoryId =
   | 'halo'
   | 'sprout'
   | 'viking'
-  | 'wizard';
+  | 'wizard'
+  | 'headphones'
+  | 'cat_ears'
+  | 'pirate'
+  | 'propeller'
+  | 'chef'
+  | 'samurai';
 
 export type IslandId =
   | 'meadow'
@@ -82,7 +88,22 @@ export type IslandId =
   | 'crimson'
   | 'tidal'
   | 'clockwork'
-  | 'twilight';
+  | 'twilight'
+  | 'shipwreck'
+  | 'checkmate'
+  | 'wonderpark'
+  | 'fossil'
+  | 'reelworld'
+  | 'melody'
+  | 'crown'
+  | 'builders'
+  | 'starwatch'
+  | 'paperfold'
+  | 'skyport'
+  | 'circus'
+  | 'mall'
+  | 'armada'
+  | 'museum';
 
 export type PowerupType =
   | 'shield'
@@ -148,7 +169,7 @@ export interface AchievementView {
 export const MAX_HEARTS = 5;
 export const BOSS_MAX_HEARTS = 10;
 export const LEVELS_PER_ISLAND = 15;
-export const TOTAL_LEVELS = 225;
+export const TOTAL_LEVELS = 450;
 
 export const CLASSIC_SHAPE_ORDER: readonly [
   ShapeType,
@@ -511,6 +532,7 @@ export interface HudSnapshot {
   globalLevel: number;
   unlockedIslands: IslandId[];
   completedIslands: IslandId[];
+  defeatedBosses: IslandId[];
   highestLevelByIsland: Record<IslandId, number>;
   completedLevelsByIsland: Record<IslandId, number[]>;
   newlyUnlockedIsland: IslandId | null;
@@ -533,6 +555,7 @@ export interface HudSnapshot {
   bossName: string | null;
   bossHp: number;
   bossMaxHp: number;
+  bossEnraged: boolean;
   bossState: BossState;
   bossStunShape: ShapeType | null;
   bossStunProgress: number;
@@ -559,7 +582,8 @@ export interface HudSnapshot {
     | 'azure'
     | 'spore'
     | 'sakura'
-    | 'hydra';
+    | 'hydra'
+    | 'enrage';
   settings: GameSettings;
   damagePulseSeq: number;
 }

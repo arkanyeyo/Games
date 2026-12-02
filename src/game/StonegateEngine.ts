@@ -89,7 +89,39 @@ type BossSpecialKind =
   | 'gear'
   | 'hydra_orb'
   | 'hydra_mini'
-  | 'flower_bud';
+  | 'flower_bud'
+  | 'cannonball'
+  | 'firecracker'
+  | 'bone'
+  | 'tuning_fork'
+  | 'halberd'
+  | 'wrecking_ball'
+  | 'comet'
+  | 'shuriken'
+  | 'missile'
+  | 'bowling_pin'
+  | 'drone'
+  | 'torpedo'
+  | 'obelisk';
+
+type BossBarrageStyle =
+  | 'standard'
+  | 'twilightMorph'
+  | 'ghostMist'
+  | 'knightHop'
+  | 'coasterLoop'
+  | 'amberCrack'
+  | 'filmStutter'
+  | 'melodyBounce'
+  | 'royalFlip'
+  | 'craneDrop'
+  | 'orbitalCurve'
+  | 'paperGlide'
+  | 'jetAfterburner'
+  | 'juggleArc'
+  | 'escalatorSurge'
+  | 'flakAdvance'
+  | 'museumSpotlight';
 
 interface ActiveProjectile {
   id: number;
@@ -103,12 +135,20 @@ interface ActiveProjectile {
   targetBeatTime?: number;
   travelSec?: number;
   specialKind?: BossSpecialKind;
+  barrageStyle?: BossBarrageStyle;
   isElectric?: boolean;
   isSporeHidden?: boolean;
   sporeRevealDist?: number;
   shapeChild?: THREE.Object3D;
   sporeMaskMesh?: THREE.Mesh;
   electricAuraMesh?: THREE.Mesh;
+  twilightAuraMesh?: THREE.Mesh;
+  twilightMorphTarget?: ShapeType;
+  twilightMorphDone?: boolean;
+  amberMaskMesh?: THREE.Mesh;
+  amberCracked?: boolean;
+  ghostMistMesh?: THREE.Mesh;
+  ghostMistCleared?: boolean;
   budGroup?: THREE.Group;
   budPetals?: THREE.Object3D[];
   budBloomed?: boolean;
@@ -116,6 +156,8 @@ interface ActiveProjectile {
   dashTriggered?: boolean;
   oscillatePhase?: number;
   baseSpeed?: number;
+  styleTriggered?: boolean;
+  stylePhase?: number;
   sharkTailPivot?: THREE.Object3D;
   sharkStartX?: number;
   sharkStartY?: number;
@@ -136,7 +178,20 @@ type GroundHazardKind =
   | 'tail_whip'
   | 'root_wave'
   | 'crimson_slash'
-  | 'tidal_wave';
+  | 'tidal_wave'
+  | 'anchor_swing'
+  | 'rook_charge'
+  | 'fossil_skull'
+  | 'film_strip'
+  | 'soundwave'
+  | 'royal_crest'
+  | 'ibeam'
+  | 'paper_fan'
+  | 'sonic_boom'
+  | 'fire_hoop'
+  | 'laser_scan'
+  | 'flak_wave'
+  | 'marble_seal';
 
 interface GroundWaveHazard {
   kind: GroundHazardKind;
@@ -219,6 +274,7 @@ const UNLOCKED_ACCESSORIES_KEY = 'stonegate_unlocked_accessories_v1';
 const EQUIPPED_ACCESSORY_KEY = 'stonegate_equipped_accessory_v1';
 const UNLOCKED_ISLANDS_KEY = 'stonegate_unlocked_islands_v1';
 const COMPLETED_ISLANDS_KEY = 'stonegate_completed_islands_v1';
+const DEFEATED_BOSSES_KEY = 'stonegate_defeated_bosses_v1';
 const ACTIVE_ISLAND_KEY = 'stonegate_active_island_v1';
 const ACTIVE_LEVEL_KEY = 'stonegate_active_level_v1';
 const HIGHEST_LEVEL_BY_ISLAND_KEY = 'stonegate_highest_level_by_island_v1';
@@ -300,7 +356,7 @@ const BOSS_Z = -14.2;
 const BOSS_GATE_Z = -17.2;
 const BOSS_SPAWN_DIST = 12.6;
 const BOSS_COUNTER_HIT_DIST = 13.0;
-const SHARK_PARRY_RANGE = 5.8;
+const SHARK_PARRY_RANGE = 2.5;
 
 // Unit normals for the two 45-degree front-facing lanes and the straight -Z boss lane
 const LANE_DIR: Record<AttackSide, { nx: number; nz: number; rotY: number }> = {
@@ -479,6 +535,7 @@ export class StonegateEngine {
   private activeLevel = 1;
   private unlockedIslands: IslandId[] = ['meadow'];
   private completedIslands: IslandId[] = [];
+  private defeatedBosses: IslandId[] = [];
   private highestLevelByIsland: Record<IslandId, number> =
     createInitialHighestLevels();
   private completedLevelsByIsland: Record<IslandId, number[]> =
@@ -573,6 +630,8 @@ export class StonegateEngine {
   private bossPreStunQueue: { delay: number; action: () => void }[] = [];
   private bossPreStunHasJump = false;
   private bossTwilightComboIdx = 0;
+  private bossEnraged = false;
+  private bossEnrageFovBoost = 0;
   private bossTailAnimTimer = 0;
   private bossTailTotal = 0.92;
   private bossTailReleased = false;
@@ -634,10 +693,18 @@ export class StonegateEngine {
   private sporeMaskMat: THREE.MeshStandardMaterial | null = null;
   private electricAuraGeo: THREE.BufferGeometry | null = null;
   private electricAuraMat: THREE.MeshBasicMaterial | null = null;
+  private twilightAuraGeo: THREE.BufferGeometry | null = null;
+  private twilightAuraMat: THREE.MeshBasicMaterial | null = null;
+  private amberMaskGeo: THREE.BufferGeometry | null = null;
+  private amberMaskMat: THREE.MeshStandardMaterial | null = null;
+  private ghostMistGeo: THREE.BufferGeometry | null = null;
+  private ghostMistMat: THREE.MeshBasicMaterial | null = null;
   private sakuraPetalGeo: THREE.BufferGeometry | null = null;
   private sakuraPetalMat: THREE.MeshStandardMaterial | null = null;
   private sakuraSepalGeo: THREE.BufferGeometry | null = null;
   private sakuraSepalMat: THREE.MeshStandardMaterial | null = null;
+  private customParryTemplates = new Map<string, THREE.Group>();
+  private customHazardTemplates = new Map<string, THREE.Group>();
 
   // Horizontal 90-degree spring kinematics (Y-axis)
   private targetSteps = 0;
@@ -738,6 +805,20 @@ export class StonegateEngine {
       [],
     );
     this.loadLevelProgress();
+    const storedDefeatedBosses = this.loadStringArray<IslandId>(
+      DEFEATED_BOSSES_KEY,
+      [],
+    );
+    const mergedDefeated = new Set<IslandId>([
+      ...storedDefeatedBosses,
+      ...this.completedIslands,
+    ]);
+    for (const isl of ISLANDS) {
+      if ((this.completedLevelsByIsland[isl.id] ?? []).includes(LEVELS_PER_ISLAND)) {
+        mergedDefeated.add(isl.id);
+      }
+    }
+    this.defeatedBosses = Array.from(mergedDefeated);
     if (this.isOwnerTestingEnvironment()) {
       this.unlockedIslands = ISLANDS.map((isl) => isl.id);
       for (const isl of ISLANDS) {
@@ -3204,6 +3285,8 @@ export class StonegateEngine {
     this.bossPreStunTimer = 0;
     this.bossPreStunQueue.length = 0;
     this.bossPreStunHasJump = false;
+    this.bossEnraged = false;
+    this.bossEnrageFovBoost = 0;
     this.bossTailAnimTimer = 0;
     this.bossTailReleased = false;
     this.bossMouthGlowTimer = 0;
@@ -3230,6 +3313,7 @@ export class StonegateEngine {
     if (this.cutsceneShockRingA) this.cutsceneShockRingA.visible = false;
     if (this.cutsceneShockRingB) this.cutsceneShockRingB.visible = false;
     if (this.cutsceneBeamMesh) this.cutsceneBeamMesh.visible = false;
+    if (this.titanRig?.enrageAuraGroup) this.titanRig.enrageAuraGroup.visible = false;
     this.cutsceneRingLife = 0;
   }
 
@@ -3768,6 +3852,400 @@ export class StonegateEngine {
       }
       this.tidalWaveTemplate = grp;
     }
+
+    if (!this.twilightAuraGeo || !this.twilightAuraMat) {
+      this.twilightAuraGeo = new THREE.OctahedronGeometry(0.84, 0);
+      this.twilightAuraMat = new THREE.MeshBasicMaterial({
+        color: 0xa855f7,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.92,
+      });
+      this.disposables.geometries.push(this.twilightAuraGeo);
+      this.disposables.materials.push(this.twilightAuraMat);
+    }
+
+    if (!this.amberMaskGeo || !this.amberMaskMat) {
+      this.amberMaskGeo = new THREE.DodecahedronGeometry(0.74, 0);
+      this.amberMaskMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.85,
+        transparent: true,
+        opacity: 0.86,
+        roughness: 0.22,
+        flatShading: true,
+      });
+      this.disposables.geometries.push(this.amberMaskGeo);
+      this.disposables.materials.push(this.amberMaskMat);
+    }
+
+    if (!this.ghostMistGeo || !this.ghostMistMat) {
+      this.ghostMistGeo = new THREE.IcosahedronGeometry(0.78, 1);
+      this.ghostMistMat = new THREE.MeshBasicMaterial({
+        color: 0x5eead4,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.72,
+      });
+      this.disposables.geometries.push(this.ghostMistGeo);
+      this.disposables.materials.push(this.ghostMistMat);
+    }
+
+    this.buildCustomParryTemplates();
+    this.buildCustomHazardTemplates();
+  }
+
+  private buildCustomParryTemplates(): void {
+    if (this.customParryTemplates.size > 0) return;
+
+    const reg = (kind: BossSpecialKind, grp: THREE.Group): void => {
+      this.customParryTemplates.set(kind, grp);
+    };
+
+    // 1. Cannonball (Shipwreck Graveyard)
+    {
+      const grp = new THREE.Group();
+      const ballGeo = new THREE.SphereGeometry(0.46, 12, 10);
+      const bandGeo = new THREE.TorusGeometry(0.47, 0.05, 6, 16);
+      const ironMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        emissive: 0x0f766e,
+        emissiveIntensity: 0.6,
+        roughness: 0.35,
+        metalness: 0.75,
+      });
+      const fuseMat = new THREE.MeshBasicMaterial({ color: 0x5eead4 });
+      this.disposables.geometries.push(ballGeo, bandGeo);
+      this.disposables.materials.push(ironMat, fuseMat);
+      const ball = new THREE.Mesh(ballGeo, ironMat);
+      const band = new THREE.Mesh(bandGeo, fuseMat);
+      band.rotation.y = Math.PI / 2;
+      grp.add(ball, band);
+      reg('cannonball', grp);
+    }
+
+    // 2. Firecracker Rocket (Wonderpark)
+    {
+      const grp = new THREE.Group();
+      const bodyGeo = new THREE.CylinderGeometry(0.18, 0.18, 1.05, 8);
+      bodyGeo.rotateZ(Math.PI / 2);
+      const coneGeo = new THREE.ConeGeometry(0.24, 0.42, 8);
+      coneGeo.rotateZ(Math.PI / 2);
+      const redMat = new THREE.MeshStandardMaterial({
+        color: 0xf43f5e,
+        emissive: 0xe11d48,
+        emissiveIntensity: 0.9,
+        flatShading: true,
+      });
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 1.2,
+      });
+      this.disposables.geometries.push(bodyGeo, coneGeo);
+      this.disposables.materials.push(redMat, goldMat);
+      const body = new THREE.Mesh(bodyGeo, redMat);
+      const nose = new THREE.Mesh(coneGeo, goldMat);
+      nose.position.x = -0.7;
+      grp.add(body, nose);
+      reg('firecracker', grp);
+    }
+
+    // 3. Boomerang Bone (Fossil Frontier)
+    {
+      const grp = new THREE.Group();
+      const shaftGeo = new THREE.CylinderGeometry(0.12, 0.12, 1.15, 8);
+      const knobGeo = new THREE.SphereGeometry(0.18, 8, 8);
+      const boneMat = new THREE.MeshStandardMaterial({
+        color: 0xfef3c7,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.45,
+        roughness: 0.5,
+      });
+      this.disposables.geometries.push(shaftGeo, knobGeo);
+      this.disposables.materials.push(boneMat);
+      const shaft = new THREE.Mesh(shaftGeo, boneMat);
+      shaft.rotation.x = Math.PI / 2;
+      const k1 = new THREE.Mesh(knobGeo, boneMat);
+      k1.position.set(0, 0.1, 0.56);
+      const k2 = new THREE.Mesh(knobGeo, boneMat);
+      k2.position.set(0, -0.1, -0.56);
+      grp.add(shaft, k1, k2);
+      reg('bone', grp);
+    }
+
+    // 4. Tuning Fork (Melody Isles)
+    {
+      const grp = new THREE.Group();
+      const stemGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.65, 8);
+      stemGeo.rotateZ(Math.PI / 2);
+      const prongGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.85, 8);
+      prongGeo.rotateZ(Math.PI / 2);
+      const brassMat = new THREE.MeshStandardMaterial({
+        color: 0xfde047,
+        emissive: 0xf472b6,
+        emissiveIntensity: 1.1,
+        metalness: 0.7,
+        roughness: 0.25,
+      });
+      this.disposables.geometries.push(stemGeo, prongGeo);
+      this.disposables.materials.push(brassMat);
+      const stem = new THREE.Mesh(stemGeo, brassMat);
+      stem.position.x = 0.42;
+      const p1 = new THREE.Mesh(prongGeo, brassMat);
+      p1.position.set(-0.28, 0.22, 0);
+      const p2 = new THREE.Mesh(prongGeo, brassMat);
+      p2.position.set(-0.28, -0.22, 0);
+      grp.add(stem, p1, p2);
+      reg('tuning_fork', grp);
+    }
+
+    // 5. Royal Halberd (Crown District)
+    {
+      const grp = new THREE.Group();
+      const poleGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.75, 8);
+      poleGeo.rotateZ(Math.PI / 2);
+      const bladeGeo = new THREE.BoxGeometry(0.55, 0.75, 0.08);
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xb45309,
+        emissiveIntensity: 0.9,
+        metalness: 0.8,
+        roughness: 0.2,
+      });
+      this.disposables.geometries.push(poleGeo, bladeGeo);
+      this.disposables.materials.push(goldMat);
+      const pole = new THREE.Mesh(poleGeo, goldMat);
+      const blade = new THREE.Mesh(bladeGeo, goldMat);
+      blade.position.set(-0.62, 0.16, 0);
+      grp.add(pole, blade);
+      reg('halberd', grp);
+    }
+
+    // 6. Spiked Wrecking Ball (Builder's Reach)
+    {
+      const grp = new THREE.Group();
+      const coreGeo = new THREE.SphereGeometry(0.45, 10, 10);
+      const spikeGeo = new THREE.ConeGeometry(0.12, 0.34, 5);
+      const steelMat = new THREE.MeshStandardMaterial({
+        color: 0x475569,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.75,
+        metalness: 0.75,
+        roughness: 0.3,
+        flatShading: true,
+      });
+      this.disposables.geometries.push(coreGeo, spikeGeo);
+      this.disposables.materials.push(steelMat);
+      grp.add(new THREE.Mesh(coreGeo, steelMat));
+      const dirs: [number, number, number][] = [
+        [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
+      ];
+      dirs.forEach(([dx, dy, dz]) => {
+        const sp = new THREE.Mesh(spikeGeo, steelMat);
+        sp.position.set(dx * 0.48, dy * 0.48, dz * 0.48);
+        if (dx !== 0) sp.rotation.z = -dx * (Math.PI / 2);
+        else if (dz !== 0) sp.rotation.x = dz * (Math.PI / 2);
+        else if (dy < 0) sp.rotation.z = Math.PI;
+        grp.add(sp);
+      });
+      reg('wrecking_ball', grp);
+    }
+
+    // 7. Shooting Comet (Starwatch Observatory)
+    {
+      const grp = new THREE.Group();
+      const headGeo = new THREE.OctahedronGeometry(0.42, 0);
+      const tailGeo = new THREE.ConeGeometry(0.32, 1.1, 6);
+      tailGeo.rotateZ(-Math.PI / 2);
+      const starMat = new THREE.MeshStandardMaterial({
+        color: 0x7dd3fc,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 1.8,
+        flatShading: true,
+      });
+      this.disposables.geometries.push(headGeo, tailGeo);
+      this.disposables.materials.push(starMat);
+      const head = new THREE.Mesh(headGeo, starMat);
+      head.position.x = -0.25;
+      const tail = new THREE.Mesh(tailGeo, starMat);
+      tail.position.x = 0.45;
+      grp.add(head, tail);
+      reg('comet', grp);
+    }
+
+    // 8. Origami Shuriken (Paperfold Realm)
+    {
+      const grp = new THREE.Group();
+      const armGeo = new THREE.ConeGeometry(0.18, 0.72, 4);
+      const paperMat = new THREE.MeshStandardMaterial({
+        color: 0xfef2f2,
+        emissive: 0xf43f5e,
+        emissiveIntensity: 0.95,
+        flatShading: true,
+      });
+      this.disposables.geometries.push(armGeo);
+      this.disposables.materials.push(paperMat);
+      for (let k = 0; k < 4; k++) {
+        const arm = new THREE.Mesh(armGeo, paperMat);
+        const a = (k / 4) * Math.PI * 2;
+        arm.position.set(0, Math.cos(a) * 0.36, Math.sin(a) * 0.36);
+        arm.rotation.x = a;
+        grp.add(arm);
+      }
+      reg('shuriken', grp);
+    }
+
+    // 9. Sky Missile (Skyport)
+    {
+      const grp = new THREE.Group();
+      const fusGeo = new THREE.CylinderGeometry(0.16, 0.2, 1.35, 8);
+      fusGeo.rotateZ(Math.PI / 2);
+      const coneGeo = new THREE.ConeGeometry(0.18, 0.45, 8);
+      coneGeo.rotateZ(Math.PI / 2);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 1.1,
+        metalness: 0.6,
+      });
+      this.disposables.geometries.push(fusGeo, coneGeo);
+      this.disposables.materials.push(mat);
+      const fus = new THREE.Mesh(fusGeo, mat);
+      const cone = new THREE.Mesh(coneGeo, mat);
+      cone.position.x = -0.85;
+      grp.add(fus, cone);
+      reg('missile', grp);
+    }
+
+    // 10. Juggling Pin (Grand Circus)
+    {
+      const grp = new THREE.Group();
+      const bodyGeo = new THREE.CylinderGeometry(0.12, 0.28, 1.1, 8);
+      const capGeo = new THREE.SphereGeometry(0.16, 8, 8);
+      const whiteMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xf43f5e,
+        emissiveIntensity: 0.85,
+      });
+      this.disposables.geometries.push(bodyGeo, capGeo);
+      this.disposables.materials.push(whiteMat);
+      const body = new THREE.Mesh(bodyGeo, whiteMat);
+      const cap = new THREE.Mesh(capGeo, whiteMat);
+      cap.position.y = 0.58;
+      grp.add(body, cap);
+      reg('bowling_pin', grp);
+    }
+
+    // 11. Neon Delivery Drone (Mall of Wonders)
+    {
+      const grp = new THREE.Group();
+      const boxGeo = new THREE.BoxGeometry(0.55, 0.34, 0.55);
+      const ringGeo = new THREE.TorusGeometry(0.42, 0.05, 6, 14);
+      ringGeo.rotateX(Math.PI / 2);
+      const neonMat = new THREE.MeshStandardMaterial({
+        color: 0xec4899,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 1.4,
+      });
+      this.disposables.geometries.push(boxGeo, ringGeo);
+      this.disposables.materials.push(neonMat);
+      const box = new THREE.Mesh(boxGeo, neonMat);
+      const ring = new THREE.Mesh(ringGeo, neonMat);
+      ring.position.y = 0.24;
+      grp.add(box, ring);
+      reg('drone', grp);
+    }
+
+    // 12. Sky Torpedo (Cloud Armada)
+    {
+      const grp = new THREE.Group();
+      const hullGeo = new THREE.CylinderGeometry(0.22, 0.22, 1.4, 8);
+      hullGeo.rotateZ(Math.PI / 2);
+      const noseGeo = new THREE.SphereGeometry(0.22, 8, 8);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        emissive: 0xf97316,
+        emissiveIntensity: 1.1,
+        metalness: 0.75,
+      });
+      this.disposables.geometries.push(hullGeo, noseGeo);
+      this.disposables.materials.push(mat);
+      const hull = new THREE.Mesh(hullGeo, mat);
+      const nose = new THREE.Mesh(noseGeo, mat);
+      nose.position.x = -0.7;
+      grp.add(hull, nose);
+      reg('torpedo', grp);
+    }
+
+    // 13. Golden Obelisk Spire (The Grand Museum)
+    {
+      const grp = new THREE.Group();
+      const shaftGeo = new THREE.CylinderGeometry(0.14, 0.32, 1.5, 4);
+      shaftGeo.rotateZ(Math.PI / 2);
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xd97706,
+        emissiveIntensity: 1.35,
+        metalness: 0.8,
+        roughness: 0.2,
+        flatShading: true,
+      });
+      this.disposables.geometries.push(shaftGeo);
+      this.disposables.materials.push(goldMat);
+      grp.add(new THREE.Mesh(shaftGeo, goldMat));
+      reg('obelisk', grp);
+    }
+  }
+
+  private buildCustomHazardTemplates(): void {
+    if (this.customHazardTemplates.size > 0) return;
+
+    const addBarHazard = (
+      kind: GroundHazardKind,
+      mainHex: number,
+      emissiveHex: number,
+      accentHex: number,
+      height = 0.44,
+    ): void => {
+      const grp = new THREE.Group();
+      const baseGeo = new THREE.BoxGeometry(4.1, height, 0.56);
+      const crestGeo = new THREE.ConeGeometry(0.22, 0.48, 4);
+      const baseMat = new THREE.MeshStandardMaterial({
+        color: mainHex,
+        emissive: emissiveHex,
+        emissiveIntensity: 1.35,
+        roughness: 0.35,
+        flatShading: true,
+      });
+      const accentMat = new THREE.MeshBasicMaterial({ color: accentHex });
+      this.disposables.geometries.push(baseGeo, crestGeo);
+      this.disposables.materials.push(baseMat, accentMat);
+      const base = new THREE.Mesh(baseGeo, baseMat);
+      base.position.y = height * 0.5;
+      grp.add(base);
+      for (let k = -2; k <= 2; k++) {
+        const c = new THREE.Mesh(crestGeo, accentMat);
+        c.position.set(k * 0.85, height + 0.16, 0);
+        grp.add(c);
+      }
+      this.customHazardTemplates.set(kind, grp);
+    };
+
+    addBarHazard('anchor_swing', 0x334155, 0x14b8a6, 0x5eead4, 0.46);
+    addBarHazard('rook_charge', 0x0f172a, 0x6366f1, 0xe0e7ff, 0.58);
+    addBarHazard('fossil_skull', 0xfef3c7, 0xd97706, 0xfde047, 0.52);
+    addBarHazard('film_strip', 0x18181b, 0xfacc15, 0xffffff, 0.44);
+    addBarHazard('soundwave', 0xec4899, 0xa855f7, 0xfde047, 0.52);
+    addBarHazard('royal_crest', 0xfacc15, 0xb45309, 0xfef08a, 0.5);
+    addBarHazard('ibeam', 0xf97316, 0xc2410c, 0xfef08a, 0.48);
+    addBarHazard('paper_fan', 0xfef2f2, 0xf43f5e, 0xfecdd3, 0.46);
+    addBarHazard('sonic_boom', 0x38bdf8, 0x0284c7, 0xe0f2fe, 0.44);
+    addBarHazard('fire_hoop', 0xea580c, 0xf43f5e, 0xfef08a, 0.54);
+    addBarHazard('laser_scan', 0xec4899, 0x22d3ee, 0xffffff, 0.36);
+    addBarHazard('flak_wave', 0x475569, 0xf97316, 0xfde047, 0.5);
+    addBarHazard('marble_seal', 0xfef08a, 0xd97706, 0xffffff, 0.56);
   }
 
   public previewStoneSkin(id: StoneSkinId | null): void {
@@ -4266,6 +4744,8 @@ export class StonegateEngine {
       this.bossBarrageCleared = 0;
       this.bossWaveSeq = 0;
       this.bossTwilightComboIdx = 0;
+      this.bossEnraged = false;
+      this.bossEnrageFovBoost = 0;
       this.bossStunShape = null;
       this.bossStunTimer = 0;
       this.bossRecoverTimer = 0;
@@ -4418,7 +4898,19 @@ export class StonegateEngine {
       (this.activeIsland === 'azure' ||
         this.activeIsland === 'olympus' ||
         this.activeIsland === 'clockwork' ||
-        this.activeIsland === 'twilight')
+        this.activeIsland === 'shipwreck' ||
+        this.activeIsland === 'wonderpark' ||
+        this.activeIsland === 'fossil' ||
+        this.activeIsland === 'melody' ||
+        this.activeIsland === 'crown' ||
+        this.activeIsland === 'builders' ||
+        this.activeIsland === 'starwatch' ||
+        this.activeIsland === 'paperfold' ||
+        this.activeIsland === 'skyport' ||
+        this.activeIsland === 'circus' ||
+        this.activeIsland === 'mall' ||
+        this.activeIsland === 'armada' ||
+        this.activeIsland === 'museum')
     );
   }
 
@@ -4470,7 +4962,20 @@ export class StonegateEngine {
     return (
       p.specialKind === 'shark' ||
       p.specialKind === 'spear' ||
-      p.specialKind === 'gear'
+      p.specialKind === 'gear' ||
+      p.specialKind === 'cannonball' ||
+      p.specialKind === 'firecracker' ||
+      p.specialKind === 'bone' ||
+      p.specialKind === 'tuning_fork' ||
+      p.specialKind === 'halberd' ||
+      p.specialKind === 'wrecking_ball' ||
+      p.specialKind === 'comet' ||
+      p.specialKind === 'shuriken' ||
+      p.specialKind === 'missile' ||
+      p.specialKind === 'bowling_pin' ||
+      p.specialKind === 'drone' ||
+      p.specialKind === 'torpedo' ||
+      p.specialKind === 'obelisk'
     );
   }
 
@@ -4495,11 +5000,17 @@ export class StonegateEngine {
     p.deflectSpinZ = 11.5;
 
     const burstHex =
-      p.specialKind === 'spear'
+      p.specialKind === 'spear' || p.specialKind === 'halberd' || p.specialKind === 'obelisk'
         ? 0xfacc15
-        : p.specialKind === 'gear'
+        : p.specialKind === 'gear' || p.specialKind === 'wrecking_ball'
           ? 0xf59e0b
-          : 0x2dd4bf;
+          : p.specialKind === 'firecracker' || p.specialKind === 'shuriken' || p.specialKind === 'bowling_pin'
+            ? 0xf43f5e
+            : p.specialKind === 'comet' || p.specialKind === 'missile'
+              ? 0x38bdf8
+              : p.specialKind === 'drone' || p.specialKind === 'tuning_fork'
+                ? 0xec4899
+                : 0x2dd4bf;
     this.stonePulse = 0.08;
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.18);
     this.spawnBurst(
@@ -4522,7 +5033,7 @@ export class StonegateEngine {
     this.triggerHaptic(22);
     if (p.specialKind === 'shark') {
       this.setBossAlert('Shark Deflected!', 'azure', 1.15);
-    } else if (p.specialKind === 'spear') {
+    } else if (p.specialKind === 'spear' || p.specialKind === 'halberd' || p.specialKind === 'obelisk') {
       this.setBossAlert('Attack Deflected!', 'electric', 1.15);
     } else {
       this.setBossAlert('Attack Deflected!', 'jump', 1.15);
@@ -4755,88 +5266,196 @@ export class StonegateEngine {
     const island = getIslandSpec(this.activeIsland);
     const wave = this.bossWaveSeq;
     this.bossWaveSeq += 1;
-
-    // Twilight Final Boss barrage is clean & readable; combined Titan assaults arrive after barrage before stun
-    if (this.activeIsland === 'twilight') {
-      this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
-      return;
-    }
+    const speed = island.boss.barrageSpeed * (this.bossEnraged ? 1.12 : 1.0);
 
     switch (this.activeIsland) {
+      case 'twilight': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'twilightMorph' : 'standard',
+          twilightMorph: wave % 2 === 1,
+        });
+        break;
+      }
       case 'autumn': {
-        this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
+        this.spawnStandardBossShape({ speed });
         break;
       }
       case 'sakura': {
-        this.spawnFlowerBudProjectile(island.boss.barrageSpeed);
+        this.spawnFlowerBudProjectile(speed);
         break;
       }
       case 'frost': {
         if (wave % 2 === 1) {
-          this.spawnIcicleProjectile(island.boss.barrageSpeed);
+          this.spawnIcicleProjectile(speed);
         } else {
-          this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
+          this.spawnStandardBossShape({ speed });
         }
         break;
       }
       case 'volcanic': {
         if (wave % 2 === 1) {
-          this.spawnFireballProjectile(island.boss.barrageSpeed);
+          this.spawnFireballProjectile(speed);
         } else {
-          this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
+          this.spawnStandardBossShape({ speed });
         }
         break;
       }
       case 'azure': {
-        this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
+        this.spawnStandardBossShape({ speed });
         break;
       }
       case 'mycelium': {
         this.spawnStandardBossShape({
-          speed: island.boss.barrageSpeed,
+          speed,
           sporeHidden: true,
         });
         break;
       }
       case 'sunstone': {
-        this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
+        this.spawnStandardBossShape({ speed });
         break;
       }
       case 'cloudhaven': {
         this.spawnStandardBossShape({
-          speed: island.boss.barrageSpeed,
+          speed,
           electric: wave % 2 === 1,
         });
         break;
       }
       case 'prism': {
-        this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
+        this.spawnStandardBossShape({ speed });
         break;
       }
       case 'olympus': {
-        this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
+        this.spawnStandardBossShape({ speed });
         break;
       }
       case 'crimson': {
         this.spawnStandardBossShape({
-          speed: island.boss.barrageSpeed,
+          speed,
           dashSurge: wave % 3 === 1,
         });
         break;
       }
       case 'tidal': {
-        this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
+        this.spawnStandardBossShape({ speed });
         break;
       }
       case 'clockwork': {
         this.spawnStandardBossShape({
-          speed: island.boss.barrageSpeed,
+          speed,
           oscillate: wave % 2 === 1,
         });
         break;
       }
+      case 'shipwreck': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'ghostMist' : 'standard',
+        });
+        break;
+      }
+      case 'checkmate': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'knightHop' : 'standard',
+        });
+        break;
+      }
+      case 'wonderpark': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'coasterLoop' : 'standard',
+        });
+        break;
+      }
+      case 'fossil': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'amberCrack' : 'standard',
+        });
+        break;
+      }
+      case 'reelworld': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'filmStutter' : 'standard',
+        });
+        break;
+      }
+      case 'melody': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'melodyBounce' : 'standard',
+        });
+        break;
+      }
+      case 'crown': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'royalFlip' : 'standard',
+        });
+        break;
+      }
+      case 'builders': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'craneDrop' : 'standard',
+        });
+        break;
+      }
+      case 'starwatch': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'orbitalCurve' : 'standard',
+        });
+        break;
+      }
+      case 'paperfold': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'paperGlide' : 'standard',
+        });
+        break;
+      }
+      case 'skyport': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'jetAfterburner' : 'standard',
+        });
+        break;
+      }
+      case 'circus': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'juggleArc' : 'standard',
+        });
+        break;
+      }
+      case 'mall': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'escalatorSurge' : 'standard',
+        });
+        break;
+      }
+      case 'armada': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'flakAdvance' : 'standard',
+        });
+        break;
+      }
+      case 'museum': {
+        this.spawnStandardBossShape({
+          speed,
+          barrageStyle: wave % 2 === 1 ? 'museumSpotlight' : 'standard',
+        });
+        break;
+      }
       default: {
-        this.spawnStandardBossShape({ speed: island.boss.barrageSpeed });
+        this.spawnStandardBossShape({ speed });
         break;
       }
     }
@@ -4850,11 +5469,15 @@ export class StonegateEngine {
     oscillate?: boolean;
     initialDist?: number;
     forcedType?: ShapeType;
+    barrageStyle?: BossBarrageStyle;
+    twilightMorph?: boolean;
   }): void {
+    this.ensureBossSpecialTemplates();
     const type = opts.forcedType ?? this.pickNextShapeType();
     const template = this.getOrCreateShapeTemplate(type);
     const lane = LANE_DIR.boss;
     const startDist = opts.initialDist ?? BOSS_SPAWN_DIST;
+    const style: BossBarrageStyle = opts.barrageStyle ?? 'standard';
 
     const wrapper = new THREE.Group();
     const shapeChild = template.clone();
@@ -4878,7 +5501,36 @@ export class StonegateEngine {
       this.setBossAlert('Lightning Strike! Electric Block = 2 Hearts', 'electric', 2.0);
     }
 
-    wrapper.position.set(0, HOLE_CENTER_Y, lane.nz * startDist);
+    let twilightAuraMesh: THREE.Mesh | undefined;
+    let twilightMorphTarget: ShapeType | undefined;
+    if (opts.twilightMorph && this.twilightAuraGeo && this.twilightAuraMat) {
+      const altShapes = this.activeShapes.filter((s) => s !== type);
+      twilightMorphTarget = altShapes[Math.floor(Math.random() * altShapes.length)];
+      twilightAuraMesh = new THREE.Mesh(this.twilightAuraGeo, this.twilightAuraMat);
+      wrapper.add(twilightAuraMesh);
+    }
+
+    let amberMaskMesh: THREE.Mesh | undefined;
+    if (style === 'amberCrack' && this.amberMaskGeo && this.amberMaskMat) {
+      amberMaskMesh = new THREE.Mesh(this.amberMaskGeo, this.amberMaskMat);
+      wrapper.add(amberMaskMesh);
+      shapeChild.visible = false;
+    }
+
+    let ghostMistMesh: THREE.Mesh | undefined;
+    if (style === 'ghostMist' && this.ghostMistGeo && this.ghostMistMat) {
+      ghostMistMesh = new THREE.Mesh(this.ghostMistGeo, this.ghostMistMat);
+      wrapper.add(ghostMistMesh);
+      shapeChild.scale.setScalar(0.35);
+    }
+
+    const startY =
+      style === 'craneDrop'
+        ? 4.4
+        : style === 'paperGlide'
+          ? 4.1
+          : HOLE_CENTER_Y;
+    wrapper.position.set(0, startY, lane.nz * startDist);
     wrapper.rotation.y = lane.rotY;
     wrapper.scale.setScalar(0.08);
     this.scene.add(wrapper);
@@ -4894,22 +5546,92 @@ export class StonegateEngine {
       spawnAge: 0,
       state: 'telegraph',
       specialKind: 'normal',
+      barrageStyle: style,
       isElectric: Boolean(opts.electric),
-      isSporeHidden: Boolean(opts.sporeHidden),
-      sporeRevealDist: 4.85,
+      isSporeHidden: Boolean(opts.sporeHidden) || style === 'amberCrack',
+      sporeRevealDist: style === 'amberCrack' ? 5.3 : 4.85,
       shapeChild,
       sporeMaskMesh,
       electricAuraMesh,
+      twilightAuraMesh,
+      twilightMorphTarget,
+      twilightMorphDone: false,
+      amberMaskMesh,
+      amberCracked: false,
+      ghostMistMesh,
+      ghostMistCleared: false,
       dashSurge: Boolean(opts.dashSurge),
       dashTriggered: false,
+      styleTriggered: false,
+      stylePhase: (this.nextId % 2 === 0 ? 1 : -1) * (0.85 + Math.random() * 0.45),
       oscillatePhase: opts.oscillate ? Math.random() * Math.PI * 2 : undefined,
     });
 
     const spec = SHAPE_SPECS[type];
     this.titanRig.coreMat.emissive.setHex(
-      opts.sporeHidden ? 0xa855f7 : opts.electric ? 0xfacc15 : spec.color,
+      opts.sporeHidden || opts.twilightMorph
+        ? 0xa855f7
+        : opts.electric
+          ? 0xfacc15
+          : style === 'amberCrack'
+            ? 0xf59e0b
+            : spec.color,
     );
     this.spawnBurst(0, 1.48, BOSS_Z + 1.2, spec.rimColor, 7, 0.7);
+  }
+
+  private spawnCustomParryProjectile(
+    kind: BossSpecialKind,
+    speed: number,
+    burstHex: number,
+  ): void {
+    this.ensureBossSpecialTemplates();
+    const tpl = this.customParryTemplates.get(kind);
+    if (!tpl) return;
+    const lane = LANE_DIR.boss;
+    const group = tpl.clone();
+    group.position.set(0, HOLE_CENTER_Y + 0.14, lane.nz * BOSS_SPAWN_DIST);
+    group.rotation.y = lane.rotY;
+    group.scale.setScalar(0.1);
+    this.scene.add(group);
+
+    this.projectiles.push({
+      id: this.nextId++,
+      type: 'circle',
+      side: 'boss',
+      group,
+      dist: BOSS_SPAWN_DIST,
+      speed: speed * 1.42,
+      spawnAge: 0,
+      state: 'telegraph',
+      specialKind: kind,
+    });
+    this.titanRig.coreMat.emissive.setHex(burstHex);
+    this.audio.playSlam();
+    this.spawnBurst(0, 1.6, BOSS_Z + 1.2, burstHex, 12, 0.95);
+  }
+
+  private releaseCustomHazard(
+    kind: GroundHazardKind,
+    speed: number,
+    burstHex: number,
+  ): void {
+    this.ensureBossSpecialTemplates();
+    const tpl = this.customHazardTemplates.get(kind);
+    if (!tpl) return;
+    const mesh = tpl.clone();
+    mesh.position.set(0, 0.08, -BOSS_SPAWN_DIST);
+    this.scene.add(mesh);
+    this.groundHazards.push({
+      kind,
+      dist: BOSS_SPAWN_DIST,
+      speed,
+      mesh,
+      resolved: false,
+    });
+    this.shakeIntensity = Math.max(this.shakeIntensity, 0.42);
+    this.audio.playSlam();
+    this.spawnBurst(0, 0.4, BOSS_Z + 1.4, burstHex, 16, 1.35);
   }
 
   private triggerBossGroundSlam(
@@ -5372,7 +6094,9 @@ export class StonegateEngine {
     const isBossLevel =
       !this.isMinigame && this.mode === 'progressive' && levelSpec.isBoss;
     const stageGoal =
-      !this.isMinigame && this.mode === 'progressive' && !isBossLevel
+      !this.isMinigame &&
+      this.mode === 'progressive' &&
+      !isBossLevel
         ? levelSpec.targetScore
         : null;
     const minigameProgress = this.isMinigame
@@ -5442,6 +6166,7 @@ export class StonegateEngine {
       this.activeLevel,
       this.unlockedIslands.join(','),
       this.completedIslands.join(','),
+      this.defeatedBosses.join(','),
       JSON.stringify(this.highestLevelByIsland),
       JSON.stringify(this.completedMinigamesByIsland),
       this.isMinigame ? 1 : 0,
@@ -5463,6 +6188,7 @@ export class StonegateEngine {
       isBossLevel ? 1 : 0,
       this.bossHp,
       this.bossState,
+      this.bossEnraged ? 1 : 0,
       this.bossStunShape ?? 'none',
       Math.round(bossStunProgress * 20),
       Math.round(bossBarrageProgress * 20),
@@ -5512,6 +6238,7 @@ export class StonegateEngine {
       globalLevel: levelSpec.globalLevel,
       unlockedIslands: this.unlockedIslands,
       completedIslands: this.completedIslands,
+      defeatedBosses: [...this.defeatedBosses],
       highestLevelByIsland: { ...this.highestLevelByIsland },
       completedLevelsByIsland: { ...this.completedLevelsByIsland },
       completedMinigamesByIsland: { ...this.completedMinigamesByIsland },
@@ -5535,6 +6262,7 @@ export class StonegateEngine {
       bossHp: this.bossHp,
       bossMaxHp: this.bossMaxHp,
       bossState: this.bossState,
+      bossEnraged: this.bossEnraged,
       bossStunShape: this.bossStunShape,
       bossStunProgress,
       bossBarrageProgress,
@@ -5884,9 +6612,12 @@ export class StonegateEngine {
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.44);
         this.triggerCutsceneShockwave(0, 2.2, BOSS_Z + 0.6, islandSpec.boss.eyeHex, 0.9);
         this.spawnBurst(0, 3.2, BOSS_Z + 1.2, islandSpec.boss.eyeHex, 26, 1.7);
-        if (this.activeIsland === 'cloudhaven' || this.activeIsland === 'twilight') {
+        if (this.activeIsland === 'cloudhaven') {
           this.audio.playLightning();
           this.bossLightningFlashTimer = 0.4;
+        } else if (this.activeIsland === 'twilight') {
+          this.spawnBurst(0, 2.8, BOSS_Z + 1.1, 0xa855f7, 28, 1.8);
+          this.spawnBurst(0, 2.6, BOSS_Z + 1.1, 0x84cc16, 20, 1.6);
         } else if (this.activeIsland === 'volcanic') {
           this.audio.playFireball();
           this.bossMouthGlowTimer = 0.8;
@@ -6414,8 +7145,7 @@ export class StonegateEngine {
       if (this.sporeCloudGroup) {
         const showSpore =
           inBossArena &&
-          (this.activeIsland === 'mycelium' ||
-            this.projectiles.some((p) => p.isSporeHidden && p.specialKind === 'normal')) &&
+          this.activeIsland === 'mycelium' &&
           this.bossState === 'attacking';
         this.sporeCloudGroup.visible = showSpore;
         if (showSpore) {
@@ -6685,11 +7415,80 @@ export class StonegateEngine {
               p.speed *= 1.28;
               this.spawnBurst(0, HOLE_CENTER_Y, lane.nz * p.dist, 0xf43f5e, 10, 0.9);
             }
-            p.dist -= p.speed * speedMult * dt;
+
+            let stepSpeed = p.speed;
+            if (p.barrageStyle === 'filmStutter') {
+              const pulse = Math.sin(elapsed * 16 + p.id);
+              stepSpeed = pulse > -0.25 ? p.speed * 1.48 : p.speed * 0.12;
+            } else if (p.barrageStyle === 'jetAfterburner') {
+              if (p.dist > 7.8) {
+                stepSpeed = p.speed * 0.92;
+              } else if (!p.styleTriggered) {
+                p.styleTriggered = true;
+                this.spawnBurst(0, HOLE_CENTER_Y, lane.nz * p.dist, 0x38bdf8, 14, 1.15);
+              } else {
+                stepSpeed = p.speed * 1.42;
+              }
+            } else if (p.barrageStyle === 'escalatorSurge') {
+              stepSpeed = p.speed * (0.72 + 0.56 * Math.abs(Math.sin(elapsed * 5.2 + p.id)));
+            } else if (p.barrageStyle === 'museumSpotlight') {
+              if (p.dist <= 6.2 && p.dist >= 5.2 && !p.styleTriggered) {
+                stepSpeed = p.speed * 0.28;
+                if (p.spawnAge > 1.35) {
+                  p.styleTriggered = true;
+                  this.spawnBurst(0, HOLE_CENTER_Y, lane.nz * p.dist, 0xfacc15, 16, 1.25);
+                }
+              } else if (p.styleTriggered) {
+                stepSpeed = p.speed * 1.32;
+              }
+            } else if (p.barrageStyle === 'flakAdvance' && p.dist > 5.0) {
+              if (Math.floor((p.spawnAge + dt) * 3.5) > Math.floor(p.spawnAge * 3.5)) {
+                this.spawnBurst(0, HOLE_CENTER_Y, lane.nz * p.dist, 0xf97316, 5, 0.7);
+              }
+            }
+
+            p.dist -= stepSpeed * speedMult * dt;
+          }
+
+          // Twilight Hollow: close-range block morphing right before reaching the stone!
+          if (p.twilightMorphTarget && !p.twilightMorphDone && p.dist <= 3.45) {
+            p.twilightMorphDone = true;
+            const newType = p.twilightMorphTarget;
+            if (p.shapeChild) {
+              p.group.remove(p.shapeChild);
+            }
+            const nextChild = this.getOrCreateShapeTemplate(newType).clone();
+            p.group.add(nextChild);
+            p.shapeChild = nextChild;
+            p.type = newType;
+            if (p.twilightAuraMesh) {
+              p.twilightAuraMesh.visible = false;
+            }
+            const spec = SHAPE_SPECS[newType];
+            this.spawnBurst(0, HOLE_CENTER_Y, lane.nz * p.dist, 0xa855f7, 16, 1.15);
+            this.spawnBurst(0, HOLE_CENTER_Y, lane.nz * p.dist, spec.rimColor, 10, 0.95);
+            this.audio.playTurn('right');
+          }
+
+          // Fossil Frontier: golden amber encasing cracks open mid-lane
+          if (p.amberMaskMesh && !p.amberCracked && p.dist <= (p.sporeRevealDist ?? 5.3)) {
+            p.amberCracked = true;
+            p.isSporeHidden = false;
+            p.amberMaskMesh.visible = false;
+            if (p.shapeChild) p.shapeChild.visible = true;
+            this.spawnBurst(0, HOLE_CENTER_Y, lane.nz * p.dist, 0xf59e0b, 14, 1.1);
+          }
+
+          // Shipwreck Graveyard: ghostly spectral mist clears into crisp view mid-lane
+          if (p.ghostMistMesh && !p.ghostMistCleared && p.dist <= 5.2) {
+            p.ghostMistCleared = true;
+            p.ghostMistMesh.visible = false;
+            if (p.shapeChild) p.shapeChild.scale.setScalar(1);
+            this.spawnBurst(0, HOLE_CENTER_Y, lane.nz * p.dist, 0x5eead4, 12, 1.0);
           }
 
           // Spore King: reveal disguised shape once it exits the mid-lane spore cloud
-          if (p.isSporeHidden && p.sporeRevealDist !== undefined && p.dist <= p.sporeRevealDist) {
+          if (p.isSporeHidden && !p.amberMaskMesh && p.sporeRevealDist !== undefined && p.dist <= p.sporeRevealDist) {
             p.isSporeHidden = false;
             if (p.sporeMaskMesh) p.sporeMaskMesh.visible = false;
             if (p.shapeChild) p.shapeChild.visible = true;
@@ -6729,6 +7528,17 @@ export class StonegateEngine {
             p.electricAuraMesh.rotation.x += dt * 7;
             p.electricAuraMesh.rotation.y += dt * 9;
           }
+          if (p.twilightAuraMesh && p.twilightAuraMesh.visible) {
+            p.twilightAuraMesh.rotation.y += dt * 8;
+            p.twilightAuraMesh.rotation.z += dt * 6;
+          }
+          if (p.amberMaskMesh && p.amberMaskMesh.visible) {
+            p.amberMaskMesh.rotation.y += dt * 3.2;
+          }
+          if (p.ghostMistMesh && p.ghostMistMesh.visible) {
+            p.ghostMistMesh.rotation.y -= dt * 5.2;
+            p.ghostMistMesh.rotation.x += dt * 3.1;
+          }
           if (p.sporeMaskMesh && p.sporeMaskMesh.visible) {
             p.sporeMaskMesh.rotation.y += dt * 2.5;
           }
@@ -6739,12 +7549,22 @@ export class StonegateEngine {
             const arcT = Math.max(0, Math.min(1, (p.dist - 5.2) / (BOSS_SPAWN_DIST - 5.2)));
             projY = HOLE_CENTER_Y + arcT * (3.65 - HOLE_CENTER_Y);
             p.group.rotation.x += dt * 6;
-          } else if (p.specialKind === 'spear') {
+          } else if (p.specialKind === 'spear' || p.specialKind === 'halberd' || p.specialKind === 'obelisk') {
             projY = HOLE_CENTER_Y + 0.15;
             p.group.rotation.x += dt * 11;
-          } else if (p.specialKind === 'gear') {
+          } else if (p.specialKind === 'gear' || p.specialKind === 'shuriken' || p.specialKind === 'wrecking_ball') {
             projY = HOLE_CENTER_Y + 0.08;
             p.group.rotation.z += dt * 13;
+          } else if (p.specialKind === 'bone' || p.specialKind === 'tuning_fork' || p.specialKind === 'bowling_pin') {
+            projY = HOLE_CENTER_Y + 0.14 + Math.sin(elapsed * 8 + p.id) * 0.2;
+            p.group.rotation.y += dt * 10;
+            p.group.rotation.z += dt * 8;
+          } else if (p.specialKind === 'cannonball' || p.specialKind === 'comet' || p.specialKind === 'missile' || p.specialKind === 'torpedo' || p.specialKind === 'firecracker') {
+            projY = HOLE_CENTER_Y + 0.16;
+            p.group.rotation.x += dt * 7;
+          } else if (p.specialKind === 'drone') {
+            projY = HOLE_CENTER_Y + 0.2 + Math.sin(elapsed * 12 + p.id) * 0.18;
+            p.group.rotation.y = lane.rotY + Math.sin(elapsed * 6) * 0.25;
           } else if (p.specialKind === 'shark') {
             const startDist = p.sharkStartDist ?? BOSS_SPAWN_DIST;
             const startX = p.sharkStartX ?? 0;
@@ -6783,6 +7603,58 @@ export class StonegateEngine {
                 2,
                 0.45,
               );
+            }
+          } else if (p.barrageStyle && p.barrageStyle !== 'standard') {
+            const span = Math.max(0.1, BOSS_SPAWN_DIST - STONE_ENTRY_DIST);
+            const u = THREE.MathUtils.clamp((BOSS_SPAWN_DIST - p.dist) / span, 0, 1);
+            switch (p.barrageStyle) {
+              case 'ghostMist':
+                projY = HOLE_CENTER_Y + Math.sin(u * Math.PI * 3) * 0.25 * (1 - u);
+                break;
+              case 'knightHop': {
+                const hopU = THREE.MathUtils.clamp((9.0 - p.dist) / 4.8, 0, 1);
+                projY = HOLE_CENTER_Y + Math.sin(hopU * Math.PI) * 1.55;
+                break;
+              }
+              case 'coasterLoop': {
+                const loopU = THREE.MathUtils.clamp((8.8 - p.dist) / 4.4, 0, 1);
+                projY = HOLE_CENTER_Y + Math.sin(loopU * Math.PI * 2) * 1.35;
+                break;
+              }
+              case 'melodyBounce': {
+                const bouncePhase = THREE.MathUtils.clamp((BOSS_SPAWN_DIST - p.dist) / (span * 0.78), 0, 1);
+                projY = HOLE_CENTER_Y + Math.abs(Math.sin(bouncePhase * Math.PI * 3)) * 1.1;
+                break;
+              }
+              case 'royalFlip': {
+                const flipU = THREE.MathUtils.clamp((8.5 - p.dist) / 3.8, 0, 1);
+                p.group.rotation.z = flipU * Math.PI * 2;
+                break;
+              }
+              case 'craneDrop': {
+                const dropU = THREE.MathUtils.clamp((BOSS_SPAWN_DIST - p.dist) / (BOSS_SPAWN_DIST - 5.2), 0, 1);
+                projY = THREE.MathUtils.lerp(4.4, HOLE_CENTER_Y, 1 - Math.pow(1 - dropU, 2));
+                break;
+              }
+              case 'orbitalCurve': {
+                const curveU = THREE.MathUtils.clamp((BOSS_SPAWN_DIST - p.dist) / (BOSS_SPAWN_DIST - 4.4), 0, 1);
+                const dir = p.stylePhase ?? 1;
+                projX = Math.sin(curveU * Math.PI) * 2.0 * dir;
+                break;
+              }
+              case 'paperGlide': {
+                const glideU = THREE.MathUtils.clamp((BOSS_SPAWN_DIST - p.dist) / (BOSS_SPAWN_DIST - 4.2), 0, 1);
+                projY = THREE.MathUtils.lerp(4.1, HOLE_CENTER_Y, glideU);
+                p.group.rotation.x = Math.sin(glideU * Math.PI) * 0.45 * (p.stylePhase ?? 1);
+                break;
+              }
+              case 'juggleArc': {
+                const jugU = THREE.MathUtils.clamp((BOSS_SPAWN_DIST - p.dist) / (span * 0.85), 0, 1);
+                projY = HOLE_CENTER_Y + Math.sin(jugU * Math.PI * 2) * 1.85 * Math.sin(jugU * Math.PI);
+                break;
+              }
+              default:
+                break;
             }
           }
 
@@ -6863,6 +7735,8 @@ export class StonegateEngine {
           const px = lane.nx * p.dist;
           const pz = lane.nz * p.dist;
           p.group.position.set(px, HOLE_CENTER_Y, pz);
+          p.group.rotation.x = 0;
+          p.group.rotation.z = 0;
 
           // Leave glowing wake trail sparks while gliding through the stone tunnel
           const fadeStart = p.side === 'boss' ? -1.1 : -1.8;
@@ -7051,29 +7925,29 @@ export class StonegateEngine {
       this.titanRig.rightArm.rotation.z = 0.06;
     }
 
-    // Serpent Tail Whip animation (real articulated tail coil back + sweeping lash forward)
-    if (this.titanRig.serpentTailGroup.visible) {
-      if (this.bossTailAnimTimer > 0) {
-        this.bossTailAnimTimer = Math.max(0, this.bossTailAnimTimer - dt);
-        const tp = 1 - this.bossTailAnimTimer / this.bossTailTotal;
-        const segCount = this.titanRig.tailSegments.length;
+    // Serpent Tail Whip animation (works for both articulated Desert Serpent tail AND Twilight Warden)
+    if (this.bossTailAnimTimer > 0) {
+      this.bossTailAnimTimer = Math.max(0, this.bossTailAnimTimer - dt);
+      const tp = 1 - this.bossTailAnimTimer / this.bossTailTotal;
+      const segCount = this.titanRig.tailSegments.length;
 
-        if (tp < 0.42) {
-          // Phase 1: Wind up — coil torso & lift tail high/back
-          const w = tp / 0.42;
-          const easeW = w * w * (3 - 2 * w);
-          this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.lerp(0, -0.45, easeW);
+      if (tp < 0.42) {
+        const w = tp / 0.42;
+        const easeW = w * w * (3 - 2 * w);
+        this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.lerp(0, -0.45, easeW);
+        if (this.titanRig.serpentTailGroup.visible) {
           this.titanRig.serpentTailGroup.rotation.y = THREE.MathUtils.lerp(0, -0.95, easeW);
           this.titanRig.serpentTailGroup.rotation.z = THREE.MathUtils.lerp(0, 0.62, easeW);
           this.titanRig.tailSegments.forEach((seg, idx) => {
             seg.rotation.y = THREE.MathUtils.lerp(0.18, -0.26 - idx * 0.04, easeW);
             seg.rotation.z = THREE.MathUtils.lerp(0.04, 0.16, easeW);
           });
-        } else if (tp < 0.72) {
-          // Phase 2: Whip strike — violent snap forward across +Z toward the Stonegate
-          const s = (tp - 0.42) / 0.3;
-          const snap = 1 - Math.pow(1 - s, 3);
-          this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.lerp(-0.45, 0.52, snap);
+        }
+      } else if (tp < 0.72) {
+        const s = (tp - 0.42) / 0.3;
+        const snap = 1 - Math.pow(1 - s, 3);
+        this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.lerp(-0.45, 0.52, snap);
+        if (this.titanRig.serpentTailGroup.visible) {
           this.titanRig.serpentTailGroup.rotation.y = THREE.MathUtils.lerp(-0.95, 1.58, snap);
           this.titanRig.serpentTailGroup.rotation.z = THREE.MathUtils.lerp(0.62, -0.18, snap);
           this.titanRig.tailSegments.forEach((seg, idx) => {
@@ -7083,15 +7957,16 @@ export class StonegateEngine {
             seg.rotation.y = THREE.MathUtils.lerp(-0.26 - idx * 0.04, 0.34, whipSnap);
             seg.rotation.z = THREE.MathUtils.lerp(0.16, -0.08, whipSnap);
           });
-          if (tp >= 0.55 && !this.bossTailReleased) {
-            this.bossTailReleased = true;
-            this.releaseTailWhipHazard();
-          }
-        } else {
-          // Phase 3: Follow-through settle back to resting coil
-          const r = (tp - 0.72) / 0.28;
-          const easeR = r * r * (3 - 2 * r);
-          this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.lerp(0.52, 0, easeR);
+        }
+        if (tp >= 0.55 && !this.bossTailReleased) {
+          this.bossTailReleased = true;
+          this.releaseTailWhipHazard();
+        }
+      } else {
+        const r = (tp - 0.72) / 0.28;
+        const easeR = r * r * (3 - 2 * r);
+        this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.lerp(0.52, 0, easeR);
+        if (this.titanRig.serpentTailGroup.visible) {
           this.titanRig.serpentTailGroup.rotation.y = THREE.MathUtils.lerp(1.58, 0, easeR);
           this.titanRig.serpentTailGroup.rotation.z = THREE.MathUtils.lerp(-0.18, 0, easeR);
           this.titanRig.tailSegments.forEach((seg, idx) => {
@@ -7100,13 +7975,15 @@ export class StonegateEngine {
             seg.rotation.z = THREE.MathUtils.lerp(-0.08, 0.04, easeR);
           });
         }
-      } else {
-        this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.damp(
-          this.titanRig.bodyGroup.rotation.y,
-          0,
-          8,
-          dt,
-        );
+      }
+    } else {
+      this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.damp(
+        this.titanRig.bodyGroup.rotation.y,
+        0,
+        8,
+        dt,
+      );
+      if (this.titanRig.serpentTailGroup.visible) {
         this.titanRig.serpentTailGroup.rotation.y = Math.sin(elapsed * 2.2) * 0.16;
         this.titanRig.serpentTailGroup.rotation.z = Math.cos(elapsed * 2.6) * 0.05;
         const rattleStart = Math.max(0, this.titanRig.tailSegments.length - 2);
@@ -7116,13 +7993,6 @@ export class StonegateEngine {
           seg.rotation.z = 0.04 + Math.cos(elapsed * 2.5 - idx * 0.5) * 0.04;
         });
       }
-    } else {
-      this.titanRig.bodyGroup.rotation.y = THREE.MathUtils.damp(
-        this.titanRig.bodyGroup.rotation.y,
-        0,
-        8,
-        dt,
-      );
     }
 
     // Leviathan fin undulation
@@ -7139,10 +8009,45 @@ export class StonegateEngine {
       this.titanRig.mouthGlowMesh.visible = false;
     }
 
-    animateTitanBossSpecialParts(this.titanRig, dt, elapsed);
-    this.titanRig.chestCore.rotation.y += dt * 2.4;
-    this.titanRig.coreMat.emissive.setHex(island.boss.coreHex);
-    this.titanRig.coreMat.emissiveIntensity = 2.0 + Math.sin(elapsed * 5) * 0.4;
+    animateTitanBossSpecialParts(
+      this.titanRig,
+      dt * (this.bossEnraged ? 1.45 : 1.0),
+      elapsed,
+    );
+    this.titanRig.chestCore.rotation.y += dt * (this.bossEnraged ? 3.8 : 2.4);
+
+    if (this.titanRig.enrageAuraGroup) {
+      this.titanRig.enrageAuraGroup.visible = this.bossEnraged;
+      if (this.bossEnraged) {
+        this.titanRig.enrageAuraGroup.rotation.y += dt * 2.5;
+        const auraScale = 1 + Math.sin(elapsed * 8.5) * 0.08;
+        this.titanRig.enrageAuraGroup.scale.setScalar(auraScale);
+        this.titanRig.enrageAuraMat.opacity = 0.52 + Math.sin(elapsed * 9.5) * 0.22;
+        this.titanRig.enrageAuraMat.color.setHex(
+          Math.floor(elapsed * 10) % 2 === 0 ? 0xf43f5e : island.boss.coreHex,
+        );
+        if (Math.random() < dt * 7) {
+          this.spawnBurst(
+            (Math.random() - 0.5) * 2.4,
+            0.35 + Math.random() * 2.8,
+            BOSS_Z + (Math.random() - 0.5) * 1.4,
+            0xf43f5e,
+            2,
+            0.85,
+          );
+        }
+      }
+    }
+
+    if (this.bossEnraged) {
+      this.titanRig.coreMat.emissive.setHex(
+        Math.floor(elapsed * 8) % 2 === 0 ? 0xf43f5e : island.boss.coreHex,
+      );
+      this.titanRig.coreMat.emissiveIntensity = 2.8 + Math.sin(elapsed * 9) * 0.6;
+    } else {
+      this.titanRig.coreMat.emissive.setHex(island.boss.coreHex);
+      this.titanRig.coreMat.emissiveIntensity = 2.0 + Math.sin(elapsed * 5) * 0.4;
+    }
   }
 
   private updateBossCombat(
@@ -7154,7 +8059,7 @@ export class StonegateEngine {
 
     if (this.bossState === 'attacking') {
       if (this.bossPreStunActive) {
-        this.bossPreStunTimer -= dt;
+        this.bossPreStunTimer -= dt * (this.stoneFrozen ? 0.18 : slowSpawnMult);
         for (let q = this.bossPreStunQueue.length - 1; q >= 0; q--) {
           const item = this.bossPreStunQueue[q];
           item.delay -= dt * (this.stoneFrozen ? 0.25 : slowSpawnMult);
@@ -7199,7 +8104,8 @@ export class StonegateEngine {
           if (!tooClose) {
             this.spawnBossProjectile();
             this.bossBarrageFired += 1;
-            this.spawnTimer = island.boss.barrageInterval;
+            this.spawnTimer =
+              island.boss.barrageInterval * (this.bossEnraged ? 0.88 : 1.0);
           } else {
             this.spawnTimer = 0.1;
           }
@@ -7316,9 +8222,32 @@ export class StonegateEngine {
         }
 
         const hitSpec = SHAPE_SPECS[hitType];
-        this.spawnBurst(0, 1.55, BOSS_Z + 1.2, hitSpec.color, 22, 1.6);
-        this.spawnBurst(0, 1.65, BOSS_Z + 1.2, 0xfacc15, 16, 1.4);
-        this.spawnBurst(0, 1.45, BOSS_Z + 1.2, 0x38bdf8, 14, 1.3);
+        this.bossEnrageFovBoost = 3.8;
+        this.triggerCutsceneShockwave(
+          0,
+          1.55,
+          BOSS_Z + 0.8,
+          this.bossHp <= Math.ceil(this.bossMaxHp / 2) ? 0xf43f5e : hitSpec.rimColor,
+          0.72,
+        );
+        this.spawnBurst(0, 1.55, BOSS_Z + 1.2, hitSpec.color, 26, 1.75);
+        this.spawnBurst(0, 1.65, BOSS_Z + 1.2, 0xfacc15, 18, 1.45);
+        this.spawnBurst(0, 1.45, BOSS_Z + 1.2, 0x38bdf8, 16, 1.35);
+
+        if (
+          this.bossHp > 0 &&
+          !this.bossEnraged &&
+          this.bossHp <= Math.ceil(this.bossMaxHp / 2)
+        ) {
+          this.bossEnraged = true;
+          this.audio.playBossEnrage();
+          this.shakeIntensity = 0.62;
+          this.bossEnrageFovBoost = 6.0;
+          this.triggerCutsceneShockwave(0, 0.35, BOSS_Z, 0xf43f5e, 1.05);
+          this.spawnBurst(0, 2.2, BOSS_Z + 1.0, 0xf43f5e, 34, 1.9);
+          this.spawnBurst(0, 2.2, BOSS_Z + 1.0, 0xfacc15, 22, 1.6);
+          this.setBossAlert('PHASE 2: TITAN ENRAGED!', 'enrage', 2.8);
+        }
 
         if (this.bossHp <= 0) {
           this.phase = 'boss_defeat_cutscene';
@@ -7378,7 +8307,7 @@ export class StonegateEngine {
   private triggerBossPreStunAbility(): void {
     this.clearApproachingBossProjectiles();
     const island = getIslandSpec(this.activeIsland);
-    const baseSpeed = island.boss.barrageSpeed;
+    const baseSpeed = island.boss.barrageSpeed * (this.bossEnraged ? 1.12 : 1.0);
 
     this.bossPreStunActive = true;
     this.bossPreStunQueue = [];
@@ -7538,42 +8467,231 @@ export class StonegateEngine {
         break;
       }
       case 'twilight': {
-        this.bossPreStunTimer = 12.5;
-        const combo = this.bossTwilightComboIdx % 4;
-        this.bossTwilightComboIdx += 1;
-        this.setBossAlert('Twilight Finale! Combined Titan Assault!', 'hydra', 3.4);
-
-        if (combo === 0) {
-          this.bossPreStunHasJump = true;
-          this.triggerBossGroundSlam('shockwave', false);
-          this.bossPreStunQueue.push(
-            { delay: 0.9, action: () => this.spawnSharkProjectile(baseSpeed * 1.15, false) },
-            { delay: 1.65, action: () => this.spawnSharkProjectile(baseSpeed * 1.15, false) },
-            { delay: 2.4, action: () => this.spawnSharkProjectile(baseSpeed * 1.15, false) },
-          );
-        } else if (combo === 1) {
-          this.bossPreStunHasJump = true;
-          this.triggerBossTailWhip(false);
-          this.bossPreStunQueue.push({
+        this.bossPreStunTimer = 9.0;
+        this.setBossAlert('Twilight Morph! Watch Blocks Shift Close-Up!', 'spore', 3.0);
+        this.bossPreStunQueue.push(
+          {
+            delay: 0.15,
+            action: () =>
+              this.spawnStandardBossShape({
+                speed: baseSpeed * 1.05,
+                barrageStyle: 'twilightMorph',
+                twilightMorph: true,
+              }),
+          },
+          {
             delay: 1.25,
-            action: () => this.spawnHydraOrbProjectile(baseSpeed, false),
+            action: () =>
+              this.spawnStandardBossShape({
+                speed: baseSpeed * 1.05,
+                barrageStyle: 'twilightMorph',
+                twilightMorph: true,
+              }),
+          },
+          {
+            delay: 2.35,
+            action: () =>
+              this.spawnStandardBossShape({
+                speed: baseSpeed * 1.05,
+                barrageStyle: 'twilightMorph',
+                twilightMorph: true,
+              }),
+          },
+        );
+        break;
+      }
+      case 'shipwreck': {
+        this.bossPreStunTimer = 10.5;
+        this.bossPreStunHasJump = true;
+        this.releaseCustomHazard('anchor_swing', 9.4, 0x5eead4);
+        for (let k = 0; k < 3; k++) {
+          this.bossPreStunQueue.push({
+            delay: 0.8 + k * 0.85,
+            action: () => this.spawnCustomParryProjectile('cannonball', baseSpeed, 0x5eead4),
           });
-        } else if (combo === 2) {
-          this.bossPreStunHasJump = true;
-          this.releaseCrimsonSlashHazard();
-          this.bossPreStunQueue.push(
-            { delay: 1.05, action: () => this.spawnFireballProjectile(baseSpeed, false) },
-            { delay: 2.05, action: () => this.releaseCrimsonSlashHazard() },
-          );
-        } else {
-          this.bossPreStunHasJump = true;
-          this.releaseTidalWaveHazard();
-          this.bossPreStunQueue.push(
-            { delay: 0.95, action: () => this.spawnSpearProjectile(baseSpeed) },
-            { delay: 1.8, action: () => this.spawnSpearProjectile(baseSpeed) },
-            { delay: 2.65, action: () => this.spawnSpearProjectile(baseSpeed) },
-          );
         }
+        this.setBossAlert('Ghost Broadside! Jump [SPACE] & Click [E] to Deflect!', 'azure', 3.2);
+        break;
+      }
+      case 'checkmate': {
+        this.bossPreStunTimer = 7.0;
+        this.bossPreStunHasJump = true;
+        this.releaseCustomHazard('rook_charge', 10.2, 0x6366f1);
+        this.bossPreStunQueue.push({
+          delay: 1.15,
+          action: () => this.releaseCustomHazard('rook_charge', 10.8, 0x6366f1),
+        });
+        this.setBossAlert('Royal Checkmate! Jump Rook Charge [SPACE]!', 'electric', 3.0);
+        break;
+      }
+      case 'wonderpark': {
+        this.bossPreStunTimer = 9.5;
+        for (let k = 0; k < 3; k++) {
+          this.bossPreStunQueue.push({
+            delay: 0.2 + k * 0.85,
+            action: () => this.spawnCustomParryProjectile('firecracker', baseSpeed * 1.06, 0xf43f5e),
+          });
+        }
+        this.setBossAlert('Coaster Rush! Click [E] to Deflect Firecrackers!', 'jump', 3.0);
+        break;
+      }
+      case 'fossil': {
+        this.bossPreStunTimer = 9.5;
+        this.bossPreStunHasJump = true;
+        this.releaseCustomHazard('fossil_skull', 9.2, 0xf59e0b);
+        this.bossPreStunQueue.push(
+          { delay: 0.95, action: () => this.spawnCustomParryProjectile('bone', baseSpeed, 0xfde047) },
+          { delay: 1.85, action: () => this.spawnCustomParryProjectile('bone', baseSpeed, 0xfde047) },
+        );
+        this.setBossAlert('Jurassic Tremor! Jump Skull [SPACE] & Deflect Bones [E]!', 'jump', 3.1);
+        break;
+      }
+      case 'reelworld': {
+        this.bossPreStunTimer = 8.5;
+        this.bossPreStunHasJump = true;
+        this.releaseCustomHazard('film_strip', 9.8, 0xfacc15);
+        this.bossPreStunQueue.push(
+          { delay: 0.95, action: () => this.releaseCustomHazard('film_strip', 10.2, 0xfacc15) },
+          {
+            delay: 1.75,
+            action: () =>
+              this.spawnStandardBossShape({
+                speed: baseSpeed * 1.08,
+                barrageStyle: 'filmStutter',
+              }),
+          },
+        );
+        this.setBossAlert('Director Cut! Jump Film Reels [SPACE]!', 'spore', 3.0);
+        break;
+      }
+      case 'melody': {
+        this.bossPreStunTimer = 9.5;
+        this.bossPreStunHasJump = true;
+        this.releaseCustomHazard('soundwave', 9.6, 0xec4899);
+        this.bossPreStunQueue.push(
+          { delay: 0.95, action: () => this.spawnCustomParryProjectile('tuning_fork', baseSpeed, 0xf472b6) },
+          { delay: 1.85, action: () => this.spawnCustomParryProjectile('tuning_fork', baseSpeed, 0xf472b6) },
+        );
+        this.setBossAlert('Harmonic Crescendo! Jump [SPACE] & Deflect Forks [E]!', 'sakura', 3.0);
+        break;
+      }
+      case 'crown': {
+        this.bossPreStunTimer = 10.5;
+        this.bossPreStunHasJump = true;
+        this.releaseCustomHazard('royal_crest', 9.8, 0xfacc15);
+        for (let k = 0; k < 3; k++) {
+          this.bossPreStunQueue.push({
+            delay: 0.85 + k * 0.82,
+            action: () => this.spawnCustomParryProjectile('halberd', baseSpeed, 0xfacc15),
+          });
+        }
+        this.setBossAlert('Imperial Phalanx! Click [E] at [!] to Deflect Halberds!', 'electric', 3.2);
+        break;
+      }
+      case 'builders': {
+        this.bossPreStunTimer = 9.5;
+        this.bossPreStunHasJump = true;
+        this.releaseCustomHazard('ibeam', 9.5, 0xf97316);
+        this.bossPreStunQueue.push(
+          { delay: 0.95, action: () => this.spawnCustomParryProjectile('wrecking_ball', baseSpeed, 0xf59e0b) },
+          { delay: 1.8, action: () => this.spawnCustomParryProjectile('wrecking_ball', baseSpeed, 0xf59e0b) },
+          { delay: 2.55, action: () => this.releaseCustomHazard('ibeam', 10.0, 0xf97316) },
+        );
+        this.setBossAlert('Wrecking Demolition! Jump [SPACE] & Deflect Wrecking Balls [E]!', 'jump', 3.2);
+        break;
+      }
+      case 'starwatch': {
+        this.bossPreStunTimer = 10.5;
+        for (let k = 0; k < 4; k++) {
+          this.bossPreStunQueue.push({
+            delay: 0.2 + k * 0.78,
+            action: () => this.spawnCustomParryProjectile('comet', baseSpeed * 1.08, 0x38bdf8),
+          });
+        }
+        this.setBossAlert('Comet Meteor Shower! Click [E] at [!] to Deflect!', 'frost', 3.2);
+        break;
+      }
+      case 'paperfold': {
+        this.bossPreStunTimer = 9.8;
+        this.bossPreStunHasJump = true;
+        this.releaseCustomHazard('paper_fan', 9.6, 0xf43f5e);
+        for (let k = 0; k < 3; k++) {
+          this.bossPreStunQueue.push({
+            delay: 0.85 + k * 0.8,
+            action: () => this.spawnCustomParryProjectile('shuriken', baseSpeed * 1.05, 0xf43f5e),
+          });
+        }
+        this.setBossAlert('Origami Storm! Jump Fan [SPACE] & Deflect Shuriken [E]!', 'jump', 3.1);
+        break;
+      }
+      case 'skyport': {
+        this.bossPreStunTimer = 10.2;
+        this.bossPreStunHasJump = true;
+        this.releaseCustomHazard('sonic_boom', 10.6, 0x38bdf8);
+        for (let k = 0; k < 3; k++) {
+          this.bossPreStunQueue.push({
+            delay: 0.8 + k * 0.82,
+            action: () => this.spawnCustomParryProjectile('missile', baseSpeed * 1.08, 0x38bdf8),
+          });
+        }
+        this.setBossAlert('Jetstream Sonic Boom! Jump [SPACE] & Deflect Missiles [E]!', 'azure', 3.2);
+        break;
+      }
+      case 'circus': {
+        this.bossPreStunTimer = 10.0;
+        this.bossPreStunHasJump = true;
+        this.releaseCustomHazard('fire_hoop', 9.8, 0xf97316);
+        this.bossPreStunQueue.push(
+          { delay: 0.9, action: () => this.spawnCustomParryProjectile('bowling_pin', baseSpeed * 1.05, 0xf43f5e) },
+          { delay: 1.7, action: () => this.spawnCustomParryProjectile('bowling_pin', baseSpeed * 1.05, 0xf43f5e) },
+          { delay: 2.5, action: () => this.releaseCustomHazard('fire_hoop', 10.4, 0xf97316) },
+        );
+        this.setBossAlert('Big-Top Acrobatics! Jump Fire Hoops [SPACE] & Deflect [E]!', 'fire', 3.2);
+        break;
+      }
+      case 'mall': {
+        this.bossPreStunTimer = 9.5;
+        this.bossPreStunHasJump = true;
+        this.releaseCustomHazard('laser_scan', 10.2, 0xec4899);
+        this.bossPreStunQueue.push(
+          { delay: 0.85, action: () => this.spawnCustomParryProjectile('drone', baseSpeed * 1.08, 0x22d3ee) },
+          { delay: 1.7, action: () => this.spawnCustomParryProjectile('drone', baseSpeed * 1.08, 0x22d3ee) },
+          { delay: 2.45, action: () => this.releaseCustomHazard('laser_scan', 10.6, 0xec4899) },
+        );
+        this.setBossAlert('Neon Flash Sale! Jump Lasers [SPACE] & Deflect Drones [E]!', 'electric', 3.1);
+        break;
+      }
+      case 'armada': {
+        this.bossPreStunTimer = 10.8;
+        this.bossPreStunHasJump = true;
+        this.releaseCustomHazard('flak_wave', 9.8, 0xf97316);
+        for (let k = 0; k < 3; k++) {
+          this.bossPreStunQueue.push({
+            delay: 0.85 + k * 0.82,
+            action: () => this.spawnCustomParryProjectile('torpedo', baseSpeed * 1.08, 0xf97316),
+          });
+        }
+        this.setBossAlert('Sky Armada Broadside! Jump [SPACE] & Deflect Torpedoes [E]!', 'azure', 3.3);
+        break;
+      }
+      case 'museum': {
+        this.bossPreStunTimer = 11.8;
+        this.bossPreStunHasJump = true;
+        this.setBossAlert('Grand Exhibition! Jump Marble Seal [SPACE] & Deflect Obelisks [E]!', 'hydra', 3.4);
+        this.releaseCustomHazard('marble_seal', 10.2, 0xfacc15);
+        this.bossPreStunQueue.push(
+          { delay: 0.85, action: () => this.spawnCustomParryProjectile('obelisk', baseSpeed * 1.1, 0xfacc15) },
+          { delay: 1.65, action: () => this.spawnCustomParryProjectile('obelisk', baseSpeed * 1.1, 0xfacc15) },
+          {
+            delay: 2.4,
+            action: () =>
+              this.spawnStandardBossShape({
+                speed: baseSpeed * 1.08,
+                barrageStyle: 'museumSpotlight',
+              }),
+          },
+          { delay: 3.15, action: () => this.releaseCustomHazard('marble_seal', 10.8, 0xfacc15) },
+        );
         break;
       }
     }
@@ -7658,6 +8776,10 @@ export class StonegateEngine {
       if (!this.completedIslands.includes(this.activeIsland)) {
         this.completedIslands = [...this.completedIslands, this.activeIsland];
         this.saveStringArray(COMPLETED_ISLANDS_KEY, this.completedIslands);
+      }
+      if (!this.defeatedBosses.includes(this.activeIsland)) {
+        this.defeatedBosses = [...this.defeatedBosses, this.activeIsland];
+        this.saveStringArray(DEFEATED_BOSSES_KEY, this.defeatedBosses);
       }
       const nextIsland = getNextIslandSpec(this.activeIsland);
       if (nextIsland && !this.unlockedIslands.includes(nextIsland.id)) {
@@ -8170,6 +9292,13 @@ export class StonegateEngine {
       lookDamp,
       dt,
     );
+
+    if (this.bossEnrageFovBoost > 0.01) {
+      this.bossEnrageFovBoost = THREE.MathUtils.damp(this.bossEnrageFovBoost, 0, 7.5, dt);
+      if (!isCutscene) {
+        targetFov = Math.max(36, targetFov - this.bossEnrageFovBoost);
+      }
+    }
 
     if (Math.abs(this.camera.fov - targetFov) > 0.01) {
       this.camera.fov = THREE.MathUtils.damp(

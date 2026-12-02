@@ -766,6 +766,340 @@ export function buildIslandSceneryGroup(
       orb.position.set(fx, fy, fz);
       group.add(orb);
     }
+  } else if (island.id === 'shipwreck') {
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.88, flatShading: true });
+    const sailMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85, flatShading: true });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.65, flatShading: true });
+    const lanternMat = new THREE.MeshStandardMaterial({ color: 0x5eead4, emissive: 0x14b8a6, emissiveIntensity: 1.8 });
+    localDisposables.materials.push(hullMat, sailMat, ironMat, lanternMat);
+
+    // Floating angled ship hull + broken mast on left rear
+    const hullL = new THREE.Mesh(boxGeo, hullMat);
+    hullL.scale.set(1.35, 0.42, 0.56);
+    hullL.position.set(-2.05, 0.35, -1.15);
+    hullL.rotation.set(0.18, 0.42, -0.22);
+    hullL.castShadow = true;
+    const mastL = new THREE.Mesh(trunkGeo, hullMat);
+    mastL.scale.set(1.1, 1.35, 1.1);
+    mastL.position.set(-2.05, 0.95, -1.15);
+    mastL.rotation.z = -0.24;
+    const sailL = new THREE.Mesh(boxGeo, sailMat);
+    sailL.scale.set(0.68, 0.52, 0.06);
+    sailL.position.set(-1.95, 1.15, -1.15);
+    sailL.rotation.set(0, 0.4, -0.2);
+    group.add(hullL, mastL, sailL);
+
+    // Suspended iron anchor + ghost lantern on right rear
+    const anchorBar = new THREE.Mesh(boxGeo, ironMat);
+    anchorBar.scale.set(0.14, 0.95, 0.14);
+    anchorBar.position.set(2.1, 0.65, -1.1);
+    anchorBar.rotation.z = 0.25;
+    const anchorCross = new THREE.Mesh(boxGeo, ironMat);
+    anchorCross.scale.set(0.62, 0.14, 0.14);
+    anchorCross.position.set(2.02, 0.95, -1.1);
+    anchorCross.rotation.z = 0.25;
+    group.add(anchorBar, anchorCross);
+    addStoneLantern(group, 0.0, -2.55, 0.95, ironMat, lanternMat, boxGeo, capGeo);
+  } else if (island.id === 'checkmate') {
+    const ivoryMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f5, roughness: 0.35, metalness: 0.12, flatShading: true });
+    const onyxMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.35, metalness: 0.18, flatShading: true });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.4, roughness: 0.25, metalness: 0.72 });
+    localDisposables.materials.push(ivoryMat, onyxMat, goldMat);
+
+    const addChessPiece = (px: number, pz: number, sc: number, mat: THREE.Material, crowned: boolean) => {
+      const piece = new THREE.Group();
+      piece.position.set(px, 0, pz);
+      const base = new THREE.Mesh(discGeo, mat);
+      base.scale.set(0.36 * sc, 0.16 * sc, 0.36 * sc);
+      base.position.y = 0.08 * sc;
+      const body = new THREE.Mesh(trunkGeo, mat);
+      body.scale.set(2.2 * sc, 1.05 * sc, 2.2 * sc);
+      body.position.y = 0.58 * sc;
+      body.castShadow = true;
+      const top = new THREE.Mesh(crowned ? capGeo : puffGeo, crowned ? goldMat : mat);
+      top.scale.set(0.46 * sc, 0.42 * sc, 0.46 * sc);
+      top.position.y = 1.18 * sc;
+      piece.add(base, body, top);
+      group.add(piece);
+    };
+
+    // Checker tiles along the rear deck
+    for (let cx = -2; cx <= 2; cx++) {
+      const tile = new THREE.Mesh(boxGeo, (cx + 2) % 2 === 0 ? ivoryMat : onyxMat);
+      tile.scale.set(0.48, 0.06, 0.48);
+      tile.position.set(cx * 0.5, 0.04, -2.15);
+      group.add(tile);
+    }
+    addChessPiece(-2.05, -1.1, 1.05, ivoryMat, false);
+    addChessPiece(2.05, -1.1, 1.05, onyxMat, false);
+    addChessPiece(0.0, -2.55, 1.25, ivoryMat, true);
+  } else if (island.id === 'wonderpark') {
+    const pinkMat = new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0xdb2777, emissiveIntensity: 0.25, roughness: 0.45, flatShading: true });
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xeab308, emissiveIntensity: 0.4, roughness: 0.35, flatShading: true });
+    const cyanMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.5, roughness: 0.3 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
+    localDisposables.materials.push(pinkMat, yellowMat, cyanMat, whiteMat);
+
+    // Carousel pavilion at rear center
+    const carBase = new THREE.Mesh(discGeo, pinkMat);
+    carBase.scale.set(0.75, 0.14, 0.75);
+    carBase.position.set(0, 0.08, -2.45);
+    const carPost = new THREE.Mesh(trunkGeo, yellowMat);
+    carPost.scale.set(1.2, 1.15, 1.2);
+    carPost.position.set(0, 0.6, -2.45);
+    const carRoof = new THREE.Mesh(capGeo, pinkMat);
+    carRoof.scale.set(1.35, 0.7, 1.35);
+    carRoof.position.set(0, 1.38, -2.45);
+    group.add(carBase, carPost, carRoof);
+
+    // Mini Ferris wheel silhouette on left & coaster track arch on right
+    addClockworkGear(group, -2.1, 0.95, -1.1, 1.15, Math.PI / 2, 0.3, yellowMat, discGeo, boxGeo);
+    const archL = new THREE.Mesh(boxGeo, cyanMat);
+    archL.scale.set(0.16, 1.25, 0.16);
+    archL.position.set(2.05, 0.62, -1.1);
+    const archTop = new THREE.Mesh(boxGeo, pinkMat);
+    archTop.scale.set(0.95, 0.16, 0.22);
+    archTop.position.set(2.05, 1.28, -1.1);
+    archTop.rotation.z = -0.22;
+    group.add(archL, archTop);
+  } else if (island.id === 'fossil') {
+    const boneMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.72, flatShading: true });
+    const amberMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 1.35, roughness: 0.16 });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.9, flatShading: true });
+    localDisposables.materials.push(boneMat, amberMat, rockMat);
+
+    // Curved giant fossil ribs emerging along the rear rim
+    for (let r = -2; r <= 2; r++) {
+      const rib = new THREE.Mesh(boxGeo, boneMat);
+      rib.scale.set(0.14, 1.05 + (2 - Math.abs(r)) * 0.2, 0.18);
+      rib.position.set(r * 0.45, 0.55, -2.45 + Math.abs(r) * 0.12);
+      rib.rotation.z = r * -0.18;
+      rib.rotation.x = 0.22;
+      rib.castShadow = true;
+      group.add(rib);
+    }
+    addCrystalCluster(group, -2.1, -1.1, 1.15, amberMat, rockMat, spireGeo, rockGeo);
+    addCrystalCluster(group, 2.1, -1.1, 1.1, amberMat, rockMat, spireGeo, rockGeo);
+  } else if (island.id === 'reelworld') {
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.45, metalness: 0.6, flatShading: true });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.6 });
+    const lensGlowMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf43f5e, emissiveIntensity: 1.8 });
+    localDisposables.materials.push(bodyMat, goldMat, lensGlowMat);
+
+    // Oversized vintage 35mm movie camera on rear dais
+    const camBox = new THREE.Mesh(boxGeo, bodyMat);
+    camBox.scale.set(0.85, 0.56, 0.55);
+    camBox.position.set(0, 0.72, -2.45);
+    const lens = new THREE.Mesh(discGeo, lensGlowMat);
+    lens.scale.set(0.22, 0.42, 0.22);
+    lens.rotation.x = Math.PI / 2;
+    lens.position.set(0, 0.72, -2.05);
+    const reelA = new THREE.Mesh(discGeo, goldMat);
+    reelA.scale.set(0.32, 0.12, 0.32);
+    reelA.rotation.z = Math.PI / 2;
+    reelA.position.set(-0.22, 1.24, -2.45);
+    const reelB = new THREE.Mesh(discGeo, goldMat);
+    reelB.scale.set(0.32, 0.12, 0.32);
+    reelB.rotation.z = Math.PI / 2;
+    reelB.position.set(0.22, 1.24, -2.45);
+    group.add(camBox, lens, reelA, reelB);
+
+    addClockworkGear(group, -2.1, 0.65, -1.1, 1.0, Math.PI / 2, 0.35, bodyMat, discGeo, boxGeo);
+    addStoneLantern(group, 2.05, -1.1, 1.0, bodyMat, lensGlowMat, boxGeo, capGeo);
+  } else if (island.id === 'melody') {
+    const ebonyMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.35, metalness: 0.25 });
+    const ivoryMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.8 });
+    const noteMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.5 });
+    localDisposables.materials.push(ebonyMat, ivoryMat, brassMat, noteMat);
+
+    // Piano keyboard arc behind stone
+    for (let k = -3; k <= 3; k++) {
+      const key = new THREE.Mesh(boxGeo, k % 2 === 0 ? ivoryMat : ebonyMat);
+      key.scale.set(0.24, k % 2 === 0 ? 0.14 : 0.22, 0.56);
+      key.position.set(k * 0.28, 0.12, -2.45);
+      group.add(key);
+    }
+    // Golden organ pipes & glowing note crystals
+    for (let p = -1; p <= 1; p++) {
+      const pipe = new THREE.Mesh(trunkGeo, brassMat);
+      pipe.scale.set(1.25, 1.4 - Math.abs(p) * 0.28, 1.25);
+      pipe.position.set(-2.05 + p * 0.24, 0.68, -1.1);
+      group.add(pipe);
+    }
+    addCrystalCluster(group, 2.05, -1.1, 1.05, noteMat, brassMat, spireGeo, rockGeo);
+  } else if (island.id === 'crown') {
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42, flatShading: true });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.24, metalness: 0.78, flatShading: true });
+    const velvetMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.75 });
+    localDisposables.materials.push(marbleMat, goldMat, velvetMat);
+
+    addMarbleTemple(group, 0.0, -2.45, 1.15, marbleMat, goldMat, boxGeo, trunkGeo, capGeo);
+    addStoneLantern(group, -2.05, -1.1, 1.05, marbleMat, velvetMat, boxGeo, capGeo);
+    addStoneLantern(group, 2.05, -1.1, 1.05, marbleMat, goldMat, boxGeo, capGeo);
+  } else if (island.id === 'builders') {
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45, metalness: 0.35, flatShading: true });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.5, metalness: 0.65, flatShading: true });
+    const orangeGlow = new THREE.MeshStandardMaterial({ color: 0xfb923c, emissive: 0xf97316, emissiveIntensity: 1.8 });
+    localDisposables.materials.push(yellowMat, steelMat, orangeGlow);
+
+    // Tall yellow construction crane tower + jib boom
+    const craneMast = new THREE.Mesh(boxGeo, yellowMat);
+    craneMast.scale.set(0.28, 1.95, 0.28);
+    craneMast.position.set(-2.05, 0.98, -1.15);
+    craneMast.castShadow = true;
+    const craneBoom = new THREE.Mesh(boxGeo, yellowMat);
+    craneBoom.scale.set(1.65, 0.2, 0.22);
+    craneBoom.position.set(-1.55, 1.92, -1.15);
+    craneBoom.rotation.z = 0.14;
+    group.add(craneMast, craneBoom);
+
+    // Stacked steel I-beams & hazard beacon on opposite flank
+    const beam = new THREE.Mesh(boxGeo, steelMat);
+    beam.scale.set(1.15, 0.24, 0.32);
+    beam.position.set(2.05, 0.26, -1.1);
+    beam.rotation.y = 0.4;
+    group.add(beam);
+    addStoneLantern(group, 0.0, -2.55, 0.95, steelMat, orangeGlow, boxGeo, capGeo);
+  } else if (island.id === 'starwatch') {
+    const domeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.65, flatShading: true });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.28, metalness: 0.82 });
+    const starGlow = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x38bdf8, emissiveIntensity: 1.9 });
+    localDisposables.materials.push(domeMat, brassMat, starGlow);
+
+    // Observatory dome + giant tilted telescope barrel
+    const base = new THREE.Mesh(discGeo, domeMat);
+    base.scale.set(0.75, 0.58, 0.75);
+    base.position.set(0, 0.3, -2.45);
+    const dome = new THREE.Mesh(puffGeo, domeMat);
+    dome.scale.set(1.35, 1.1, 1.35);
+    dome.position.set(0, 0.75, -2.45);
+    const scope = new THREE.Mesh(trunkGeo, brassMat);
+    scope.scale.set(2.2, 1.35, 2.2);
+    scope.position.set(0.32, 1.25, -2.15);
+    scope.rotation.z = -0.65;
+    scope.rotation.x = 0.45;
+    group.add(base, dome, scope);
+
+    addCrystalCluster(group, -2.05, -1.1, 1.05, starGlow, domeMat, spireGeo, rockGeo);
+    addCrystalCluster(group, 2.05, -1.1, 1.05, starGlow, domeMat, spireGeo, rockGeo);
+  } else if (island.id === 'paperfold') {
+    const paperWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, flatShading: true });
+    const paperRed = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.78, flatShading: true });
+    const paperGold = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.65, flatShading: true });
+    localDisposables.materials.push(paperWhite, paperRed, paperGold);
+
+    const addOrigamiCrane = (ox: number, oz: number, sc: number, mat: THREE.Material) => {
+      const crane = new THREE.Group();
+      crane.position.set(ox, 0.35 * sc, oz);
+      const body = new THREE.Mesh(capGeo, mat);
+      body.scale.set(0.55 * sc, 0.75 * sc, 0.55 * sc);
+      body.rotation.x = Math.PI / 2;
+      const wingL = new THREE.Mesh(capGeo, mat);
+      wingL.scale.set(0.5 * sc, 0.9 * sc, 0.14 * sc);
+      wingL.position.set(-0.42 * sc, 0.25 * sc, 0);
+      wingL.rotation.z = 0.9;
+      const wingR = new THREE.Mesh(capGeo, mat);
+      wingR.scale.set(0.5 * sc, 0.9 * sc, 0.14 * sc);
+      wingR.position.set(0.42 * sc, 0.25 * sc, 0);
+      wingR.rotation.z = -0.9;
+      crane.add(body, wingL, wingR);
+      group.add(crane);
+    };
+
+    addOrigamiCrane(-2.05, -1.1, 1.1, paperRed);
+    addOrigamiCrane(2.05, -1.1, 1.05, paperGold);
+    addOrigamiCrane(0.0, -2.45, 1.25, paperWhite);
+  } else if (island.id === 'skyport') {
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.55, flatShading: true });
+    const orangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45, flatShading: true });
+    const radarGlow = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.9 });
+    localDisposables.materials.push(metalMat, orangeMat, radarGlow);
+
+    // Air traffic control tower rear-left + parked mini biplane rear-right
+    const towerShaft = new THREE.Mesh(trunkGeo, metalMat);
+    towerShaft.scale.set(1.6, 1.65, 1.6);
+    towerShaft.position.set(-2.05, 0.72, -1.15);
+    const towerCab = new THREE.Mesh(discGeo, radarGlow);
+    towerCab.scale.set(0.48, 0.28, 0.48);
+    towerCab.position.set(-2.05, 1.55, -1.15);
+    group.add(towerShaft, towerCab);
+
+    const fuselage = new THREE.Mesh(boxGeo, orangeMat);
+    fuselage.scale.set(0.32, 0.28, 0.95);
+    fuselage.position.set(2.05, 0.35, -1.1);
+    fuselage.rotation.y = -0.5;
+    const wings = new THREE.Mesh(boxGeo, metalMat);
+    wings.scale.set(1.25, 0.08, 0.32);
+    wings.position.set(2.05, 0.42, -1.1);
+    wings.rotation.y = -0.5;
+    group.add(fuselage, wings);
+    addStoneLantern(group, 0.0, -2.55, 0.95, metalMat, orangeMat, boxGeo, capGeo);
+  } else if (island.id === 'circus') {
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.65, flatShading: true });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, flatShading: true });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 0.8 });
+    localDisposables.materials.push(redMat, whiteMat, goldMat);
+
+    // Big-top carnival tent at rear center
+    const tentBase = new THREE.Mesh(discGeo, whiteMat);
+    tentBase.scale.set(0.88, 0.62, 0.88);
+    tentBase.position.set(0, 0.32, -2.45);
+    const tentTop = new THREE.Mesh(capGeo, redMat);
+    tentTop.scale.set(1.48, 0.92, 1.48);
+    tentTop.position.set(0, 1.08, -2.45);
+    const pennant = new THREE.Mesh(flowerHeadGeo, goldMat);
+    pennant.position.set(0, 1.65, -2.45);
+    pennant.scale.setScalar(1.8);
+    group.add(tentBase, tentTop, pennant);
+
+    addStoneLantern(group, -2.05, -1.1, 1.05, redMat, goldMat, boxGeo, capGeo);
+    addStoneLantern(group, 2.05, -1.1, 1.05, whiteMat, goldMat, boxGeo, capGeo);
+  } else if (island.id === 'mall') {
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0891b2, emissiveIntensity: 0.6, roughness: 0.14, metalness: 0.4 });
+    const neonPink = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xec4899, emissiveIntensity: 1.8 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.28, metalness: 0.78 });
+    localDisposables.materials.push(glassMat, neonPink, chromeMat);
+
+    // Floating escalator ramps & illuminated mall atrium
+    const atrium = new THREE.Mesh(boxGeo, glassMat);
+    atrium.scale.set(1.45, 0.95, 0.68);
+    atrium.position.set(0, 0.48, -2.45);
+    const sign = new THREE.Mesh(boxGeo, neonPink);
+    sign.scale.set(1.15, 0.24, 0.16);
+    sign.position.set(0, 1.15, -2.28);
+    group.add(atrium, sign);
+
+    addStoneLantern(group, -2.05, -1.1, 1.05, chromeMat, glassMat, boxGeo, capGeo);
+    addStoneLantern(group, 2.05, -1.1, 1.05, chromeMat, neonPink, boxGeo, capGeo);
+  } else if (island.id === 'armada') {
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.55, flatShading: true });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.78, flatShading: true });
+    const balloonMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75, flatShading: true });
+    const engineGlow = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 2.0 });
+    localDisposables.materials.push(hullMat, brassMat, balloonMat, engineGlow);
+
+    // Twin miniature docked airships hovering on left & right rear
+    for (const sx of [-2.1, 2.1]) {
+      const gasBag = new THREE.Mesh(puffGeo, balloonMat);
+      gasBag.scale.set(0.82, 0.58, 1.45);
+      gasBag.position.set(sx, 1.28, -1.15);
+      const gondola = new THREE.Mesh(boxGeo, hullMat);
+      gondola.scale.set(0.32, 0.22, 0.85);
+      gondola.position.set(sx, 0.86, -1.15);
+      group.add(gasBag, gondola);
+    }
+    addClockworkGear(group, 0.0, 0.75, -2.55, 1.1, Math.PI / 2, 0, brassMat, discGeo, boxGeo);
+    addStoneLantern(group, 0.0, -2.55, 0.8, hullMat, engineGlow, boxGeo, capGeo);
+  } else if (island.id === 'museum') {
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.12, flatShading: true });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.45, roughness: 0.22, metalness: 0.82 });
+    const relicGlow = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.9 });
+    localDisposables.materials.push(marbleMat, goldMat, relicGlow);
+
+    addMarbleTemple(group, 0.0, -2.45, 1.25, marbleMat, goldMat, boxGeo, trunkGeo, capGeo);
+    addCrystalCluster(group, -2.05, -1.1, 1.15, relicGlow, marbleMat, spireGeo, rockGeo);
+    addCrystalCluster(group, 2.05, -1.1, 1.15, goldMat, marbleMat, spireGeo, rockGeo);
   }
 
   return group;
@@ -1089,6 +1423,242 @@ export function buildBossIslandSceneryGroup(
       orb.scale.setScalar(1.4);
       group.add(orb);
     }
+  } else if (island.id === 'shipwreck') {
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.88, flatShading: true });
+    const sailMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85, flatShading: true });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.65, flatShading: true });
+    const lanternMat = new THREE.MeshStandardMaterial({ color: 0x5eead4, emissive: 0x14b8a6, emissiveIntensity: 1.8 });
+    localDisposables.materials.push(hullMat, sailMat, ironMat, lanternMat);
+
+    for (const [hx, hz, ry, rz] of [[-4.2, -7.2, 0.4, -0.22], [4.2, -13.4, -0.45, 0.2]] as [number, number, number, number][]) {
+      const hull = new THREE.Mesh(boxGeo, hullMat);
+      hull.scale.set(1.9, 0.58, 0.8);
+      hull.position.set(hx, 0.45, hz);
+      hull.rotation.set(0.15, ry, rz);
+      hull.castShadow = true;
+      const mast = new THREE.Mesh(trunkGeo, hullMat);
+      mast.scale.set(1.4, 1.85, 1.4);
+      mast.position.set(hx, 1.35, hz);
+      mast.rotation.z = rz;
+      const sail = new THREE.Mesh(boxGeo, sailMat);
+      sail.scale.set(0.95, 0.7, 0.08);
+      sail.position.set(hx, 1.65, hz);
+      sail.rotation.y = ry;
+      group.add(hull, mast, sail);
+    }
+    addStoneLantern(group, -3.7, -12.2, 1.15, ironMat, lanternMat, boxGeo, capGeo);
+    addStoneLantern(group, 3.8, -7.2, 1.15, ironMat, lanternMat, boxGeo, capGeo);
+  } else if (island.id === 'checkmate') {
+    const ivoryMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f5, roughness: 0.35, metalness: 0.12, flatShading: true });
+    const onyxMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.35, metalness: 0.18, flatShading: true });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.4, roughness: 0.25, metalness: 0.72 });
+    localDisposables.materials.push(ivoryMat, onyxMat, goldMat);
+
+    for (const [px, pz, mat] of [[-4.1, -6.5, ivoryMat], [4.1, -6.5, onyxMat], [-4.2, -13.8, onyxMat], [4.2, -13.8, ivoryMat]] as [number, number, THREE.Material][]) {
+      const base = new THREE.Mesh(discGeo, mat);
+      base.scale.set(0.55, 0.22, 0.55);
+      base.position.set(px, 0.11, pz);
+      const body = new THREE.Mesh(trunkGeo, mat);
+      body.scale.set(3.1, 1.85, 3.1);
+      body.position.set(px, 1.0, pz);
+      body.castShadow = true;
+      const cap = new THREE.Mesh(capGeo, goldMat);
+      cap.scale.set(0.75, 0.62, 0.75);
+      cap.position.set(px, 2.0, pz);
+      group.add(base, body, cap);
+    }
+  } else if (island.id === 'wonderpark') {
+    const pinkMat = new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0xdb2777, emissiveIntensity: 0.25, roughness: 0.45, flatShading: true });
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xeab308, emissiveIntensity: 0.4, roughness: 0.35, flatShading: true });
+    const cyanMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.5, roughness: 0.3 });
+    localDisposables.materials.push(pinkMat, yellowMat, cyanMat);
+
+    addClockworkGear(group, -4.3, 1.4, -12.5, 1.9, Math.PI / 2, 0.3, yellowMat, discGeo, boxGeo);
+    addClockworkGear(group, 4.3, 1.4, -12.5, 1.9, Math.PI / 2, -0.3, cyanMat, discGeo, boxGeo);
+    addStoneLantern(group, -3.7, -6.8, 1.2, pinkMat, yellowMat, boxGeo, capGeo);
+    addStoneLantern(group, 3.8, -6.8, 1.2, cyanMat, pinkMat, boxGeo, capGeo);
+  } else if (island.id === 'fossil') {
+    const boneMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.72, flatShading: true });
+    const amberMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 1.35, roughness: 0.16 });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.9, flatShading: true });
+    localDisposables.materials.push(boneMat, amberMat, rockMat);
+
+    for (const [rx, rz, side] of [[-4.1, -7.0, 1], [-4.1, -11.5, 1], [4.1, -7.0, -1], [4.1, -11.5, -1]] as [number, number, number][]) {
+      const rib = new THREE.Mesh(boxGeo, boneMat);
+      rib.scale.set(0.24, 2.1, 0.28);
+      rib.position.set(rx, 1.0, rz);
+      rib.rotation.z = side * -0.28;
+      rib.castShadow = true;
+      group.add(rib);
+    }
+    addCrystalCluster(group, -4.4, -14.2, 1.55, amberMat, rockMat, spireGeo, rockGeo);
+    addCrystalCluster(group, 4.4, -14.2, 1.55, amberMat, rockMat, spireGeo, rockGeo);
+  } else if (island.id === 'reelworld') {
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.45, metalness: 0.6, flatShading: true });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.6 });
+    const lensGlowMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf43f5e, emissiveIntensity: 1.8 });
+    localDisposables.materials.push(bodyMat, goldMat, lensGlowMat);
+
+    addClockworkGear(group, -4.3, 1.3, -12.8, 1.75, Math.PI / 2, 0.35, goldMat, discGeo, boxGeo);
+    addClockworkGear(group, 4.3, 1.3, -12.8, 1.75, Math.PI / 2, -0.35, bodyMat, discGeo, boxGeo);
+    addStoneLantern(group, -3.7, -6.8, 1.15, bodyMat, lensGlowMat, boxGeo, capGeo);
+    addStoneLantern(group, 3.8, -6.8, 1.15, bodyMat, lensGlowMat, boxGeo, capGeo);
+  } else if (island.id === 'melody') {
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.8 });
+    const noteMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.5 });
+    const ebonyMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.35, metalness: 0.25 });
+    localDisposables.materials.push(brassMat, noteMat, ebonyMat);
+
+    for (const [ox, oz] of [[-4.1, -7.2], [4.1, -7.2], [-4.2, -13.6], [4.2, -13.6]]) {
+      for (let p = -1; p <= 1; p++) {
+        const pipe = new THREE.Mesh(trunkGeo, p === 0 ? brassMat : ebonyMat);
+        pipe.scale.set(1.5, 2.0 - Math.abs(p) * 0.4, 1.5);
+        pipe.position.set(ox + p * 0.3, 0.95, oz);
+        group.add(pipe);
+      }
+    }
+    addCrystalCluster(group, -3.7, -10.4, 1.3, noteMat, brassMat, spireGeo, rockGeo);
+    addCrystalCluster(group, 3.7, -10.4, 1.3, noteMat, brassMat, spireGeo, rockGeo);
+  } else if (island.id === 'crown') {
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42, flatShading: true });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.24, metalness: 0.78, flatShading: true });
+    const velvetMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.75 });
+    localDisposables.materials.push(marbleMat, goldMat, velvetMat);
+
+    addMarbleTemple(group, -4.2, -13.6, 1.3, marbleMat, goldMat, boxGeo, trunkGeo, capGeo);
+    addMarbleTemple(group, 4.2, -13.6, 1.3, marbleMat, goldMat, boxGeo, trunkGeo, capGeo);
+    addStoneLantern(group, -3.8, -6.8, 1.15, marbleMat, velvetMat, boxGeo, capGeo);
+    addStoneLantern(group, 3.8, -6.8, 1.15, marbleMat, goldMat, boxGeo, capGeo);
+  } else if (island.id === 'builders') {
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45, metalness: 0.35, flatShading: true });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.5, metalness: 0.65, flatShading: true });
+    const orangeGlow = new THREE.MeshStandardMaterial({ color: 0xfb923c, emissive: 0xf97316, emissiveIntensity: 1.8 });
+    localDisposables.materials.push(yellowMat, steelMat, orangeGlow);
+
+    for (const [cx, cz, dir] of [[-4.3, -13.2, 1], [4.3, -13.2, -1]]) {
+      const mast = new THREE.Mesh(boxGeo, yellowMat);
+      mast.scale.set(0.38, 2.8, 0.38);
+      mast.position.set(cx, 1.4, cz);
+      const boom = new THREE.Mesh(boxGeo, yellowMat);
+      boom.scale.set(2.1, 0.26, 0.28);
+      boom.position.set(cx + dir * 0.7, 2.7, cz);
+      boom.rotation.z = dir * 0.14;
+      group.add(mast, boom);
+    }
+    addStoneLantern(group, -3.7, -7.0, 1.15, steelMat, orangeGlow, boxGeo, capGeo);
+    addStoneLantern(group, 3.8, -7.0, 1.15, steelMat, orangeGlow, boxGeo, capGeo);
+  } else if (island.id === 'starwatch') {
+    const domeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.65, flatShading: true });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.28, metalness: 0.82 });
+    const starGlow = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x38bdf8, emissiveIntensity: 1.9 });
+    localDisposables.materials.push(domeMat, brassMat, starGlow);
+
+    for (const [dx, dz] of [[-4.2, -13.6], [4.2, -13.6]]) {
+      const base = new THREE.Mesh(discGeo, domeMat);
+      base.scale.set(0.95, 0.78, 0.95);
+      base.position.set(dx, 0.38, dz);
+      const dome = new THREE.Mesh(puffGeo, domeMat);
+      dome.scale.set(1.75, 1.4, 1.75);
+      dome.position.set(dx, 1.0, dz);
+      const scope = new THREE.Mesh(trunkGeo, brassMat);
+      scope.scale.set(2.6, 1.65, 2.6);
+      scope.position.set(dx * 0.92, 1.65, dz + 0.3);
+      scope.rotation.z = dx < 0 ? -0.55 : 0.55;
+      group.add(base, dome, scope);
+    }
+    addCrystalCluster(group, -3.8, -7.2, 1.35, starGlow, domeMat, spireGeo, rockGeo);
+    addCrystalCluster(group, 3.8, -7.2, 1.35, starGlow, domeMat, spireGeo, rockGeo);
+  } else if (island.id === 'paperfold') {
+    const paperWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, flatShading: true });
+    const paperRed = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.78, flatShading: true });
+    const paperGold = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.65, flatShading: true });
+    localDisposables.materials.push(paperWhite, paperRed, paperGold);
+
+    for (const [px, pz, mat] of [[-4.2, -6.8, paperRed], [4.2, -6.8, paperWhite], [-4.2, -13.8, paperGold], [4.2, -13.8, paperRed]] as [number, number, THREE.Material][]) {
+      const peak = new THREE.Mesh(capGeo, mat);
+      peak.scale.set(1.1, 1.9, 1.1);
+      peak.position.set(px, 0.95, pz);
+      peak.castShadow = true;
+      group.add(peak);
+    }
+  } else if (island.id === 'skyport') {
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.55, flatShading: true });
+    const orangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45, flatShading: true });
+    const radarGlow = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.9 });
+    localDisposables.materials.push(metalMat, orangeMat, radarGlow);
+
+    for (const tx of [-4.2, 4.2]) {
+      const shaft = new THREE.Mesh(trunkGeo, metalMat);
+      shaft.scale.set(2.0, 2.2, 2.0);
+      shaft.position.set(tx, 1.0, -13.4);
+      const cab = new THREE.Mesh(discGeo, radarGlow);
+      cab.scale.set(0.65, 0.38, 0.65);
+      cab.position.set(tx, 2.15, -13.4);
+      group.add(shaft, cab);
+    }
+    addStoneLantern(group, -3.7, -7.0, 1.15, metalMat, orangeMat, boxGeo, capGeo);
+    addStoneLantern(group, 3.8, -7.0, 1.15, metalMat, orangeMat, boxGeo, capGeo);
+  } else if (island.id === 'circus') {
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.65, flatShading: true });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, flatShading: true });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 0.8 });
+    localDisposables.materials.push(redMat, whiteMat, goldMat);
+
+    for (const [tx, tz] of [[-4.2, -13.4], [4.2, -13.4]]) {
+      const tentBase = new THREE.Mesh(discGeo, whiteMat);
+      tentBase.scale.set(1.15, 0.85, 1.15);
+      tentBase.position.set(tx, 0.42, tz);
+      const tentTop = new THREE.Mesh(capGeo, redMat);
+      tentTop.scale.set(1.9, 1.2, 1.9);
+      tentTop.position.set(tx, 1.4, tz);
+      group.add(tentBase, tentTop);
+    }
+    addStoneLantern(group, -3.7, -6.8, 1.15, redMat, goldMat, boxGeo, capGeo);
+    addStoneLantern(group, 3.8, -6.8, 1.15, whiteMat, goldMat, boxGeo, capGeo);
+  } else if (island.id === 'mall') {
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0891b2, emissiveIntensity: 0.6, roughness: 0.14, metalness: 0.4 });
+    const neonPink = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xec4899, emissiveIntensity: 1.8 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.28, metalness: 0.78 });
+    localDisposables.materials.push(glassMat, neonPink, chromeMat);
+
+    for (const [mx, mz] of [[-4.2, -13.5], [4.2, -13.5]]) {
+      const tower = new THREE.Mesh(boxGeo, glassMat);
+      tower.scale.set(1.4, 1.9, 1.1);
+      tower.position.set(mx, 0.95, mz);
+      const trim = new THREE.Mesh(boxGeo, neonPink);
+      trim.scale.set(1.5, 0.22, 1.16);
+      trim.position.set(mx, 1.75, mz);
+      group.add(tower, trim);
+    }
+    addStoneLantern(group, -3.7, -7.0, 1.15, chromeMat, glassMat, boxGeo, capGeo);
+    addStoneLantern(group, 3.8, -7.0, 1.15, chromeMat, neonPink, boxGeo, capGeo);
+  } else if (island.id === 'armada') {
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.55, flatShading: true });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.78, flatShading: true });
+    const balloonMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75, flatShading: true });
+    localDisposables.materials.push(hullMat, brassMat, balloonMat);
+
+    for (const sx of [-4.2, 4.2]) {
+      const gasBag = new THREE.Mesh(puffGeo, balloonMat);
+      gasBag.scale.set(1.15, 0.85, 2.1);
+      gasBag.position.set(sx, 2.0, -11.5);
+      const gondola = new THREE.Mesh(boxGeo, hullMat);
+      gondola.scale.set(0.5, 0.32, 1.3);
+      gondola.position.set(sx, 1.35, -11.5);
+      group.add(gasBag, gondola);
+    }
+    addClockworkGear(group, -3.8, 0.95, -6.5, 1.4, Math.PI / 2, 0.3, brassMat, discGeo, boxGeo);
+    addClockworkGear(group, 3.8, 0.95, -6.5, 1.4, Math.PI / 2, -0.3, brassMat, discGeo, boxGeo);
+  } else if (island.id === 'museum') {
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.12, flatShading: true });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.45, roughness: 0.22, metalness: 0.82 });
+    const relicGlow = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.9 });
+    localDisposables.materials.push(marbleMat, goldMat, relicGlow);
+
+    addMarbleTemple(group, -4.2, -13.6, 1.35, marbleMat, goldMat, boxGeo, trunkGeo, capGeo);
+    addMarbleTemple(group, 4.2, -13.6, 1.35, marbleMat, goldMat, boxGeo, trunkGeo, capGeo);
+    addCrystalCluster(group, -3.7, -7.2, 1.4, relicGlow, marbleMat, spireGeo, rockGeo);
+    addCrystalCluster(group, 3.7, -7.2, 1.4, goldMat, marbleMat, spireGeo, rockGeo);
   }
 
   return group;

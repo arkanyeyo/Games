@@ -34,7 +34,8 @@ export type SoundClipId =
   | 'shark_launch'
   | 'lightning'
   | 'hydra_split'
-  | 'tail_whip';
+  | 'tail_whip'
+  | 'boss_enrage';
 
 export const DUBSTEP_BPM = 108;
 export const DUBSTEP_BEAT_SEC = 60 / DUBSTEP_BPM;
@@ -276,6 +277,40 @@ const BOSS_TRACKS: BossTrack[] = [
       739.99, 880.0, 987.77, 0, 1174.66, 987.77, 880.0, 739.99,
       659.25, 0, 830.61, 987.77, 880.0, 0, 830.61, 659.25,
       830.61, 739.99, 659.25, 554.37, 0, 659.25, 739.99, 0,
+    ],
+  },
+  {
+    // Gm -> Eb -> F -> D
+    stepDur: 0.245,
+    bass: [98.0, 77.78, 87.31, 73.42],
+    stabs: [
+      [196.0, 233.08, 293.66],
+      [155.56, 196.0, 233.08],
+      [174.61, 220.0, 261.63],
+      [146.83, 220.0, 293.66],
+    ],
+    lead: [
+      783.99, 0, 932.33, 783.99, 1174.66, 0, 1046.5, 932.33,
+      783.99, 932.33, 1046.5, 0, 1244.51, 1046.5, 932.33, 783.99,
+      698.46, 0, 880.0, 1046.5, 932.33, 0, 880.0, 698.46,
+      739.99, 880.0, 1174.66, 0, 1046.5, 880.0, 739.99, 0,
+    ],
+  },
+  {
+    // Am -> F -> G -> E
+    stepDur: 0.24,
+    bass: [110.0, 87.31, 98.0, 82.41],
+    stabs: [
+      [220.0, 261.63, 329.63],
+      [174.61, 220.0, 261.63],
+      [196.0, 246.94, 293.66],
+      [164.81, 207.65, 246.94],
+    ],
+    lead: [
+      880.0, 0, 1046.5, 987.77, 880.0, 1318.51, 0, 1174.66,
+      880.0, 1046.5, 1174.66, 0, 1396.91, 1174.66, 1046.5, 880.0,
+      783.99, 0, 987.77, 1174.66, 1046.5, 0, 987.77, 783.99,
+      830.61, 987.77, 1318.51, 0, 1174.66, 987.77, 830.61, 0,
     ],
   },
 ];
@@ -1716,6 +1751,20 @@ export class GameAudio {
           return (sweep + air) * env;
         });
       }
+
+      case 'boss_enrage': {
+        return makeBuffer(0.95, (t) => {
+          const env = Math.sin(Math.min(1, t / 0.08) * (Math.PI / 2)) * Math.exp(-t * 2.4);
+          const sub = Math.sin(2 * Math.PI * (65 + t * 180) * t) * 0.55;
+          const brass =
+            (Math.sin(2 * Math.PI * 220 * t) +
+              Math.sin(2 * Math.PI * 330 * t) * 0.65 +
+              Math.sin(2 * Math.PI * 440 * t) * 0.45) *
+            0.28;
+          const crackle = (Math.random() * 2 - 1) * Math.exp(-t * 4.5) * 0.28;
+          return Math.tanh((sub + brass + crackle) * 1.4) * env;
+        });
+      }
     }
   }
 
@@ -1952,6 +2001,10 @@ export class GameAudio {
 
   public playTailWhip(): void {
     this.playClip('tail_whip', { volume: 0.86 });
+  }
+
+  public playBossEnrage(): void {
+    this.playClip('boss_enrage', { volume: 0.96 });
   }
 
   public playShatter(): void {

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  BookOpen,
   Check,
   Clock,
   Flame,
@@ -30,11 +31,13 @@ import {
   getNextIslandSpec,
   getPowerupSpec,
   getSkinSpec,
+  ISLANDS,
   POWERUP_SPECS,
   STONE_ACCESSORIES,
   STONE_SKINS,
 } from '../game/catalog';
 import {
+  getBossCodexUi,
   getLocalizedAccessory,
   getLocalizedAchievement,
   getLocalizedBoss,
@@ -63,6 +66,7 @@ import {
   ShapeGlyph,
   StonegateTitleLockup,
 } from './ShapeIcons';
+import { BossCodexModal } from './BossCodexModal';
 
 interface GameModalsProps {
   hud: HudSnapshot;
@@ -183,6 +187,55 @@ const AccessorySwatchIcon: React.FC<{ id: StoneAccessoryId; accent: string }> = 
           <path d="M6 16.5L12.5 4.5L18 16.5H6Z" fill="#6366F1" stroke="#A5B4FC" strokeWidth="1.1" strokeLinejoin="round" />
           <ellipse cx="12" cy="17" rx="8" ry="2.2" fill="#312E81" stroke="#A5B4FC" strokeWidth="1.1" />
           <circle cx="12.2" cy="11.5" r="1.4" fill={accent} />
+        </svg>
+      );
+    case 'headphones':
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6" fill="none">
+          <path d="M5.5 13V11C5.5 7.4 8.4 4.5 12 4.5C15.6 4.5 18.5 7.4 18.5 11V13" stroke="#94A3B8" strokeWidth="2.3" strokeLinecap="round" />
+          <rect x="3.5" y="11.5" width="3.8" height="7" rx="1.6" fill="#0F172A" stroke={accent} strokeWidth="1.3" />
+          <rect x="16.7" y="11.5" width="3.8" height="7" rx="1.6" fill="#0F172A" stroke={accent} strokeWidth="1.3" />
+        </svg>
+      );
+    case 'cat_ears':
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6" fill="none">
+          <path d="M5 17C5 13.5 8 11.5 12 11.5C16 11.5 19 13.5 19 17" stroke="#312E81" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M5.5 14L4.5 6L10.2 11.2Z" fill="#1E1B4B" stroke={accent} strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M18.5 14L19.5 6L13.8 11.2Z" fill="#1E1B4B" stroke={accent} strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M6.4 12L5.8 8L8.8 10.8Z" fill={accent} />
+          <path d="M17.6 12L18.2 8L15.2 10.8Z" fill={accent} />
+        </svg>
+      );
+    case 'pirate':
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6" fill="none">
+          <path d="M3.5 16L6.5 8.5L12 10.5L17.5 8.5L20.5 16C16.5 18 7.5 18 3.5 16Z" fill="#1E293B" stroke={accent} strokeWidth="1.3" strokeLinejoin="round" />
+          <circle cx="12" cy="13.2" r="2" fill={accent} />
+        </svg>
+      );
+    case 'propeller':
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6" fill="none">
+          <path d="M5.5 18C5.5 13.5 8.4 10.5 12 10.5C15.6 10.5 18.5 13.5 18.5 18H5.5Z" fill="#EF4444" stroke="#3B82F6" strokeWidth="1.3" />
+          <line x1="12" y1="10.5" x2="12" y2="7" stroke="#94A3B8" strokeWidth="1.8" strokeLinecap="round" />
+          <ellipse cx="8" cy="7" rx="4" ry="1.3" fill={accent} />
+          <ellipse cx="16" cy="7" rx="4" ry="1.3" fill="#22C55E" />
+          <circle cx="12" cy="7" r="1.4" fill="#F8FAFC" />
+        </svg>
+      );
+    case 'chef':
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6" fill="none">
+          <path d="M7 13C5 13 4 11 5.2 9.2C5.8 7 8 6 10 6.8C11 5.2 13 5.2 14 6.8C16 6 18.2 7 18.8 9.2C20 11 19 13 17 13V18H7V13Z" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.3" />
+          <rect x="7" y="15.5" width="10" height="2" fill={accent} />
+        </svg>
+      );
+    case 'samurai':
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6" fill="none">
+          <path d="M5.5 17C5.5 12 8.4 9.2 12 9.2C15.6 9.2 18.5 12 18.5 17H5.5Z" fill="#1F2937" stroke="#991B1B" strokeWidth="1.4" />
+          <path d="M6.5 11.2L4.5 6.5L12 10L19.5 6.5L17.5 11.2" stroke={accent} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
   }
@@ -357,8 +410,10 @@ export const GameModals: React.FC<GameModalsProps> = ({
 }) => {
   const lang = hud.settings.language;
   const ui = getUiStrings(lang);
+  const codexUi = getBossCodexUi(lang);
   const isTitle = hud.phase === 'title';
   const [drawer, setDrawer] = useState<MenuDrawer>('none');
+  const [codexOpen, setCodexOpen] = useState(false);
   const [shopTab, setShopTab] = useState<ShopTab>('skins');
   const [inspectedSkinId, setInspectedSkinId] = useState<StoneSkinId>(
     hud.equippedSkin,
@@ -371,6 +426,7 @@ export const GameModals: React.FC<GameModalsProps> = ({
   useEffect(() => {
     if (!isTitle) {
       setDrawer('none');
+      setCodexOpen(false);
       onPreviewSkin(null);
       onPreviewAccessory(null);
     }
@@ -427,7 +483,9 @@ export const GameModals: React.FC<GameModalsProps> = ({
     !hasNextLevelInIsland &&
     nextIslandSpec !== null &&
     hud.unlockedIslands.includes(nextIslandSpec.id);
-  const hasNextStage = !hud.isMinigame && (hasNextLevelInIsland || canPlayNextIsland);
+  const hasNextStage =
+    !hud.isMinigame &&
+    (hasNextLevelInIsland || canPlayNextIsland);
 
   const openShop = () => {
     setInspectedSkinId(hud.equippedSkin);
@@ -607,6 +665,23 @@ export const GameModals: React.FC<GameModalsProps> = ({
                       {claimableMissionsCount}
                     </span>
                   )}
+                </button>
+
+                <button
+                  type="button"
+                  tabIndex={isTitle ? 0 : -1}
+                  onClick={() => {
+                    onPreviewSkin(null);
+                    onPreviewAccessory(null);
+                    setCodexOpen(true);
+                  }}
+                  className="relic-hud-btn order-6 min-h-[40px] sm:min-h-[48px] flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-3 rounded-xl border border-white/25 hover:border-rose-300/60 hover:-translate-y-0.5 active:translate-y-0 text-white text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-amber-400"
+                >
+                  <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-300 shrink-0" />
+                  <span>{codexUi.bossCodex}</span>
+                  <span className="font-num text-[11px] text-slate-400">
+                    {hud.defeatedBosses.length}/{ISLANDS.length}
+                  </span>
                 </button>
               </div>
 
@@ -1748,6 +1823,15 @@ export const GameModals: React.FC<GameModalsProps> = ({
           </div>
         </div>
       )}
+
+      {/* Boss Codex Screen (silhouettes + unlocked lore for defeated Titans) */}
+      <BossCodexModal
+        open={codexOpen}
+        lang={lang}
+        defeatedBosses={hud.defeatedBosses}
+        initialIslandId={hud.activeIsland}
+        onClose={() => setCodexOpen(false)}
+      />
     </>
   );
 };

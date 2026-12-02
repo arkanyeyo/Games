@@ -1,6 +1,7 @@
 import { LanguageCode } from './settings';
 export * from './i18nCatalog';
 export * from './i18nWorld';
+export * from './i18nCodex';
 
 export interface UiStrings {
   play: string;
@@ -107,6 +108,7 @@ export interface UiStrings {
   clearFirstPrefix: string;
   muteSound: string;
   unmuteSound: string;
+  bossEnragedBadge: string;
 }
 
 export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
@@ -215,6 +217,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: 'Clear',
     muteSound: 'Mute sound',
     unmuteSound: 'Unmute sound',
+    bossEnragedBadge: 'PHASE 2 · ENRAGED',
   },
   es: {
     play: 'Jugar',
@@ -321,6 +324,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: 'Supera',
     muteSound: 'Silenciar',
     unmuteSound: 'Activar sonido',
+    bossEnragedBadge: 'FASE 2 · FURIOSO',
   },
   ms: {
     play: 'Main',
@@ -427,6 +431,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: 'Selesaikan',
     muteSound: 'Senyapkan bunyi',
     unmuteSound: 'Bunyikan suara',
+    bossEnragedBadge: 'FASA 2 · AMUK',
   },
   id: {
     play: 'Mainkan',
@@ -533,6 +538,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: 'Selesaikan',
     muteSound: 'Bisukan suara',
     unmuteSound: 'Aktifkan suara',
+    bossEnragedBadge: 'FASE 2 · MURKA',
   },
   tl: {
     play: 'Laruin',
@@ -639,6 +645,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: 'Tapusin',
     muteSound: 'I-mute ang tunog',
     unmuteSound: 'I-unmute ang tunog',
+    bossEnragedBadge: 'YUGTO 2 · GALIT',
   },
   zh: {
     play: '开始游戏',
@@ -745,6 +752,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: '需先通关第',
     muteSound: '静音',
     unmuteSound: '取消静音',
+    bossEnragedBadge: '第二阶段 · 狂暴',
   },
   pt: {
     play: 'Jogar',
@@ -851,6 +859,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: 'Conclua',
     muteSound: 'Silenciar som',
     unmuteSound: 'Ativar som',
+    bossEnragedBadge: 'FASE 2 · FURIOSO',
   },
   ru: {
     play: 'Играть',
@@ -957,6 +966,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: 'Пройдите',
     muteSound: 'Выключить звук',
     unmuteSound: 'Включить звук',
+    bossEnragedBadge: 'ФАЗА 2 · ЯРОСТЬ',
   },
   de: {
     play: 'Spielen',
@@ -1063,6 +1073,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: 'Schaffe',
     muteSound: 'Stummschalten',
     unmuteSound: 'Ton einschalten',
+    bossEnragedBadge: 'PHASE 2 · RASEND',
   },
   fr: {
     play: 'Jouer',
@@ -1169,6 +1180,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: 'Terminez',
     muteSound: 'Couper le son',
     unmuteSound: 'Activer le son',
+    bossEnragedBadge: 'PHASE 2 · ENRAGÉ',
   },
   it: {
     play: 'Gioca',
@@ -1275,6 +1287,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: 'Completa',
     muteSound: 'Silenzia audio',
     unmuteSound: 'Attiva audio',
+    bossEnragedBadge: 'FASE 2 · FURIOSO',
   },
   th: {
     play: 'เล่น',
@@ -1381,6 +1394,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: 'ผ่านด่าน',
     muteSound: 'ปิดเสียง',
     unmuteSound: 'เปิดเสียง',
+    bossEnragedBadge: 'เฟส 2 · คลั่ง',
   },
   ar: {
     play: 'العب',
@@ -1487,6 +1501,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: 'أكمل',
     muteSound: 'كتم الصوت',
     unmuteSound: 'تشغيل الصوت',
+    bossEnragedBadge: 'المرحلة 2 · هائج',
   },
   tr: {
     play: 'Oyna',
@@ -1593,6 +1608,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: 'Önce geç:',
     muteSound: 'Sesi kapat',
     unmuteSound: 'Sesi aç',
+    bossEnragedBadge: 'AŞAMA 2 · ÖFKELİ',
   },
   vi: {
     play: 'Chơi',
@@ -1699,6 +1715,7 @@ export const TRANSLATIONS: Record<LanguageCode, UiStrings> = {
     clearFirstPrefix: 'Hoàn thành',
     muteSound: 'Tắt âm',
     unmuteSound: 'Bật âm',
+    bossEnragedBadge: 'GIAI ĐOẠN 2 · CUỒNG NỘ',
   },
 };
 

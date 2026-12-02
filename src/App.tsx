@@ -51,6 +51,7 @@ const INITIAL_HUD: HudSnapshot = {
   globalLevel: 1,
   unlockedIslands: ['meadow'],
   completedIslands: [],
+  defeatedBosses: [],
   highestLevelByIsland: createInitialHighestLevels(),
   completedLevelsByIsland: createInitialCompletedLevels(),
   completedMinigamesByIsland: createInitialCompletedMinigames(),
@@ -82,6 +83,7 @@ const INITIAL_HUD: HudSnapshot = {
   bossName: null,
   bossHp: 0,
   bossMaxHp: 4,
+  bossEnraged: false,
   bossState: 'none',
   bossStunShape: null,
   bossStunProgress: 0,
@@ -110,6 +112,7 @@ export default function App() {
   const tapSeqRef = useRef(0);
   const rippleSeqRef = useRef(0);
   const rippleTimersRef = useRef<number[]>([]);
+  const gameOverAtRef = useRef<number>(0);
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [muted, setMuted] = useState(false);
@@ -120,6 +123,14 @@ export default function App() {
     seq: number;
   } | null>(null);
   const [ripples, setRipples] = useState<TapRipple[]>([]);
+
+  useEffect(() => {
+    if (hud.phase === 'gameover') {
+      gameOverAtRef.current = performance.now();
+    } else {
+      gameOverAtRef.current = 0;
+    }
+  }, [hud.phase]);
 
   const spawnRipple = useCallback(
     (x: number, y: number, color: string, scale = 1) => {
@@ -317,6 +328,9 @@ export default function App() {
       const phase = engine.getPhase();
 
       if (phase === 'playing') {
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
           e.preventDefault();
           triggerTurn('left');
@@ -343,7 +357,10 @@ export default function App() {
           engine.pauseGame();
         }
       } else if (phase === 'gameover') {
-        if (e.code === 'Enter' || e.code === 'Space') {
+        if (
+          e.code === 'Enter' &&
+          performance.now() - gameOverAtRef.current >= 950
+        ) {
           e.preventDefault();
           engine.restartCurrentRun();
         }
@@ -433,7 +450,7 @@ export default function App() {
         onUpdateSettings={handleUpdateSettings}
       />
 
-      {/* 225-Level Winding Progression Map */}
+      {/* 450-Level Winding Progression Map */}
       <LevelMapModal
         open={levelMapOpen}
         hud={hud}

@@ -521,6 +521,286 @@ export function createStoneAccessoryRig(id: StoneAccessoryId): StoneAccessoryRig
     // Front golden star ornament
     const starGeo = trackGeo(new THREE.OctahedronGeometry(0.08, 0));
     addPart(group, starGeo, goldMat, 0, 0.26, 0.35, 0, 0, Math.PI / 4, 1, 1, 0.45);
+  } else if (id === 'headphones') {
+    const bandMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        roughness: 0.42,
+        metalness: 0.55,
+      }),
+    );
+    const padMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.78,
+        metalness: 0.08,
+      }),
+    );
+    const neonMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 1.15,
+        roughness: 0.18,
+        metalness: 0.35,
+      }),
+    );
+
+    // Padded overhead arch
+    const archGeo = trackGeo(new THREE.TorusGeometry(0.54, 0.055, 12, 28, Math.PI));
+    addPart(group, archGeo, bandMat, 0, 0.14, 0);
+    const topPadGeo = trackGeo(new THREE.TorusGeometry(0.51, 0.042, 10, 20, Math.PI * 0.6));
+    addPart(group, topPadGeo, padMat, 0, 0.14, 0, 0, 0, Math.PI * 0.2);
+
+    // Twin earcups clamped onto sides of the capstone
+    const cupGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 22));
+    const cushionGeo = trackGeo(new THREE.TorusGeometry(0.2, 0.055, 10, 22));
+    const ledRingGeo = trackGeo(new THREE.TorusGeometry(0.16, 0.025, 8, 22));
+    [-1, 1].forEach((side) => {
+      addPart(group, cupGeo, bandMat, side * 0.56, 0.14, 0, 0, 0, Math.PI / 2);
+      addPart(group, cushionGeo, padMat, side * 0.49, 0.14, 0, 0, Math.PI / 2, 0);
+      addPart(group, ledRingGeo, neonMat, side * 0.635, 0.14, 0, 0, Math.PI / 2, 0);
+    });
+
+    animateFn = (elapsed: number) => {
+      neonMat.emissiveIntensity = 0.95 + Math.sin(elapsed * 4.2) * 0.45;
+    };
+  } else if (id === 'cat_ears') {
+    const bandMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e1b4b,
+        roughness: 0.5,
+        metalness: 0.25,
+      }),
+    );
+    const outerEarMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x312e81,
+        roughness: 0.55,
+        metalness: 0.12,
+      }),
+    );
+    const innerEarMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf472b6,
+        emissive: 0xdb2777,
+        emissiveIntensity: 0.35,
+        roughness: 0.28,
+        clearcoat: 0.4,
+      }),
+    );
+    const bellGoldMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        roughness: 0.22,
+        metalness: 0.88,
+      }),
+    );
+
+    const headbandGeo = trackGeo(new THREE.TorusGeometry(0.42, 0.036, 10, 24, Math.PI));
+    addPart(group, headbandGeo, bandMat, 0, 0.05, 0);
+
+    const earGeo = trackGeo(new THREE.ConeGeometry(0.18, 0.38, 4));
+    const innerGeo = trackGeo(new THREE.ConeGeometry(0.1, 0.24, 4));
+    const earPivots: THREE.Group[] = [];
+    [-1, 1].forEach((side) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.27, 0.24, 0.02);
+      pivot.rotation.z = -side * 0.32;
+      pivot.rotation.y = Math.PI / 4;
+      addPart(pivot, earGeo, outerEarMat, 0, 0.14, 0);
+      addPart(pivot, innerGeo, innerEarMat, 0, 0.12, 0.06);
+      group.add(pivot);
+      earPivots.push(pivot);
+    });
+
+    const bellGeo = trackGeo(new THREE.SphereGeometry(0.065, 12, 10));
+    addPart(group, bellGeo, bellGoldMat, 0, 0.26, 0.18);
+
+    animateFn = (elapsed: number) => {
+      const twitch = Math.pow(Math.max(0, Math.sin(elapsed * 2.2)), 14) * 0.16;
+      earPivots[0].rotation.z = 0.32 + twitch;
+      earPivots[1].rotation.z = -0.32 - twitch * 0.5;
+    };
+  } else if (id === 'propeller') {
+    const redMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.48, metalness: 0.08 }),
+    );
+    const blueMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.48, metalness: 0.08 }),
+    );
+    const yellowMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.18 }),
+    );
+    const greenMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.35, metalness: 0.18 }),
+    );
+    const chromeMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.9 }),
+    );
+
+    // Striped beanie dome (4 quarters)
+    const sliceGeo = trackGeo(
+      new THREE.SphereGeometry(0.41, 16, 12, 0, Math.PI * 0.5, 0, Math.PI * 0.52),
+    );
+    const sliceMats = [redMat, blueMat, yellowMat, greenMat];
+    for (let i = 0; i < 4; i++) {
+      addPart(group, sliceGeo, sliceMats[i], 0, 0.02, 0, 0, i * (Math.PI / 2), 0);
+    }
+
+    // Little front cap visor
+    const visorGeo = trackGeo(new THREE.CylinderGeometry(0.26, 0.28, 0.04, 16, 1, false, -0.9, 1.8));
+    addPart(group, visorGeo, blueMat, 0, 0.05, 0.34, 0.1, 0, 0, 1.0, 1.0, 0.75);
+
+    // Stem + spinning dual-color propeller
+    const stemGeo = trackGeo(new THREE.CylinderGeometry(0.032, 0.038, 0.18, 10));
+    addPart(group, stemGeo, chromeMat, 0, 0.48, 0);
+
+    const spinnerPivot = new THREE.Group();
+    spinnerPivot.position.set(0, 0.58, 0);
+    group.add(spinnerPivot);
+
+    const hubGeo = trackGeo(new THREE.SphereGeometry(0.06, 12, 10));
+    addPart(spinnerPivot, hubGeo, chromeMat);
+    const bladeGeo = trackGeo(new THREE.BoxGeometry(0.32, 0.02, 0.09));
+    addPart(spinnerPivot, bladeGeo, yellowMat, -0.18, 0, 0, 0.25, 0, 0);
+    addPart(spinnerPivot, bladeGeo, greenMat, 0.18, 0, 0, -0.25, 0, 0);
+
+    animateFn = (elapsed: number) => {
+      spinnerPivot.rotation.y = elapsed * 9.5;
+    };
+  } else if (id === 'chef') {
+    const linenMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf8fafc,
+        roughness: 0.72,
+        metalness: 0.04,
+      }),
+    );
+    const bandMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xef4444,
+        roughness: 0.45,
+        metalness: 0.08,
+      }),
+    );
+
+    const collarGeo = trackGeo(new THREE.CylinderGeometry(0.38, 0.4, 0.22, 24));
+    addPart(group, collarGeo, linenMat, 0, 0.13, 0);
+    const stripeGeo = trackGeo(new THREE.CylinderGeometry(0.405, 0.405, 0.06, 24));
+    addPart(group, stripeGeo, bandMat, 0, 0.08, 0);
+
+    // Puffy pleated mushroom crown
+    const centerPuffGeo = trackGeo(new THREE.SphereGeometry(0.36, 20, 14));
+    addPart(group, centerPuffGeo, linenMat, 0, 0.42, 0, 0, 0, 0, 1.05, 0.85, 1.05);
+    const lobeGeo = trackGeo(new THREE.SphereGeometry(0.21, 16, 12));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      addPart(group, lobeGeo, linenMat, Math.cos(a) * 0.25, 0.41, Math.sin(a) * 0.25);
+    }
+
+    animateFn = (elapsed: number) => {
+      group.rotation.z = Math.sin(elapsed * 2.0) * 0.035;
+    };
+  } else if (id === 'pirate') {
+    const leatherMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.65,
+        metalness: 0.15,
+      }),
+    );
+    const trimGoldMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        roughness: 0.24,
+        metalness: 0.88,
+      }),
+    );
+    const featherMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf43f5e,
+        roughness: 0.45,
+        metalness: 0.08,
+      }),
+    );
+
+    const crownGeo = trackGeo(new THREE.SphereGeometry(0.35, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55));
+    addPart(group, crownGeo, leatherMat, 0, 0.08, 0);
+
+    // Three upturned tricorne flaps + gold trim
+    const flapGeo = trackGeo(new THREE.BoxGeometry(0.56, 0.22, 0.06));
+    const trimGeo = trackGeo(new THREE.BoxGeometry(0.58, 0.045, 0.07));
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+      const pivot = new THREE.Group();
+      pivot.rotation.y = a;
+      addPart(pivot, flapGeo, leatherMat, 0, 0.22, 0.34, -0.25, 0, 0);
+      addPart(pivot, trimGeo, trimGoldMat, 0, 0.32, 0.31, -0.25, 0, 0);
+      group.add(pivot);
+    }
+
+    // Front golden emblem + plumed crimson feather
+    const crestGeo = trackGeo(new THREE.OctahedronGeometry(0.08, 0));
+    addPart(group, crestGeo, trimGoldMat, 0, 0.23, 0.36, 0, 0, 0, 1, 1, 0.45);
+    const plumeGeo = trackGeo(new THREE.ConeGeometry(0.08, 0.38, 10));
+    const plume = addPart(group, plumeGeo, featherMat, -0.32, 0.38, -0.1, -0.35, 0, 0.45);
+
+    animateFn = (elapsed: number) => {
+      plume.rotation.z = 0.45 + Math.sin(elapsed * 3.1) * 0.09;
+    };
+  } else if (id === 'samurai') {
+    const lacquerMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x111827,
+        roughness: 0.25,
+        metalness: 0.45,
+        clearcoat: 0.85,
+      }),
+    );
+    const crimsonMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xb91c1c,
+        roughness: 0.28,
+        metalness: 0.3,
+        clearcoat: 0.7,
+      }),
+    );
+    const goldMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xca8a04,
+        emissiveIntensity: 0.22,
+        roughness: 0.2,
+        metalness: 0.9,
+      }),
+    );
+
+    const bowlGeo = trackGeo(new THREE.SphereGeometry(0.42, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52));
+    addPart(group, bowlGeo, lacquerMat, 0, 0.05, 0);
+
+    // Sweeping back/side shikoro neck-guard tiers
+    const guardGeo = trackGeo(new THREE.CylinderGeometry(0.46, 0.56, 0.14, 18, 1, false, Math.PI * 0.25, Math.PI * 1.5));
+    addPart(group, guardGeo, crimsonMat, 0, 0.07, -0.02, 0.1, 0, 0);
+
+    // Front visor & iconic golden crescent kuwagata horns
+    const visorGeo = trackGeo(new THREE.BoxGeometry(0.48, 0.05, 0.16));
+    addPart(group, visorGeo, crimsonMat, 0, 0.1, 0.38, 0.25, 0, 0);
+
+    const centerGemGeo = trackGeo(new THREE.CylinderGeometry(0.065, 0.065, 0.04, 12));
+    addPart(group, centerGemGeo, goldMat, 0, 0.24, 0.4, Math.PI / 2, 0, 0);
+
+    [-1, 1].forEach((side) => {
+      const hornCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.04, 0.24, 0.4),
+        new THREE.Vector3(side * 0.32, 0.42, 0.35),
+        new THREE.Vector3(side * 0.46, 0.72, 0.22),
+      ]);
+      const bladeGeo = trackGeo(new THREE.TubeGeometry(hornCurve, 14, 0.036, 6, false));
+      const tipGeo = trackGeo(new THREE.ConeGeometry(0.04, 0.14, 6));
+      addPart(group, bladeGeo, goldMat);
+      addPart(group, tipGeo, goldMat, side * 0.49, 0.78, 0.19, -0.3, 0, -side * 0.32);
+    });
   }
 
   return {

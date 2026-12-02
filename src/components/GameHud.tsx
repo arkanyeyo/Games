@@ -349,17 +349,35 @@ export const GameHud: React.FC<GameHudProps> = ({
                 className={`relic-panel relative flex flex-col items-center rounded-xl sm:rounded-2xl border-2 ${
                   bossHitPulsing
                     ? 'border-rose-300 ring-4 ring-rose-500/60 animate-boss-pulse shadow-[0_0_28px_rgba(244,63,94,0.8)]'
-                    : 'border-rose-400/45 shadow-[0_12px_28px_rgba(2,6,23,0.75)]'
+                    : hud.bossEnraged
+                      ? 'border-rose-400 ring-2 ring-rose-500/45 shadow-[0_0_30px_rgba(244,63,94,0.65)]'
+                      : 'border-rose-400/45 shadow-[0_12px_28px_rgba(2,6,23,0.75)]'
                 } px-3 py-1.5 sm:px-4 sm:py-2 w-full max-w-[260px] sm:max-w-none sm:w-[360px] md:w-[420px] transition-all`}
               >
                 <div className="flex w-full items-center justify-between gap-2 text-[11px] sm:text-xs font-bold text-white">
                   <span className="flex items-center gap-1.5 truncate">
-                    <span className="flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-md bg-rose-500/20 border border-rose-400/45 shrink-0">
-                      <Skull className="w-3 h-3 text-rose-300" />
+                    <span
+                      className={`flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-md shrink-0 border ${
+                        hud.bossEnraged
+                          ? 'bg-rose-500/35 border-amber-300/70'
+                          : 'bg-rose-500/20 border-rose-400/45'
+                      }`}
+                    >
+                      <Skull
+                        className={`w-3 h-3 ${
+                          hud.bossEnraged ? 'text-amber-200' : 'text-rose-300'
+                        }`}
+                      />
                     </span>
                     <span className="font-display tracking-wide truncate">
                       {localizedBoss.name}
                     </span>
+                    {hud.bossEnraged && (
+                      <span className="inline-flex items-center gap-0.5 rounded-md bg-gradient-to-r from-rose-600 to-amber-500 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-[0_0_10px_rgba(244,63,94,0.65)] shrink-0">
+                        <Flame className="w-2.5 h-2.5" />
+                        <span>{ui.bossEnragedBadge}</span>
+                      </span>
+                    )}
                   </span>
                   <span className="font-num text-rose-200 font-extrabold tracking-wide shrink-0 text-[10px] sm:text-[11px]">
                     {hud.bossHp} / {hud.bossMaxHp} {ui.hp}
@@ -428,21 +446,23 @@ export const GameHud: React.FC<GameHudProps> = ({
                       <div
                         key={localizedBossAlert}
                         className={`animate-boss-alert inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 text-[10px] sm:text-xs font-bold shadow-lg text-center ${
-                          hud.bossAlertTone === 'jump'
-                            ? 'bg-amber-950/95 border-amber-400/70 text-amber-100 shadow-amber-950/60'
-                            : hud.bossAlertTone === 'frost'
-                              ? 'bg-sky-950/95 border-sky-300/70 text-sky-100 shadow-sky-950/60'
-                              : hud.bossAlertTone === 'fire'
-                                ? 'bg-orange-950/95 border-orange-400/70 text-orange-100 shadow-orange-950/60'
-                                : hud.bossAlertTone === 'azure'
-                                  ? 'bg-teal-950/95 border-teal-300/75 text-teal-100 shadow-teal-950/60'
-                                  : hud.bossAlertTone === 'spore' ||
-                                      hud.bossAlertTone === 'sakura' ||
-                                      hud.bossAlertTone === 'hydra'
-                                    ? 'bg-purple-950/95 border-purple-400/70 text-purple-100 shadow-purple-950/60'
-                                    : hud.bossAlertTone === 'electric'
-                                      ? 'bg-yellow-950/95 border-yellow-300/80 text-yellow-100 shadow-yellow-950/60'
-                                      : 'bg-slate-900/95 border-white/30 text-white'
+                          hud.bossAlertTone === 'enrage'
+                            ? 'bg-rose-950/95 border-rose-400/85 text-rose-100 shadow-rose-950/70'
+                            : hud.bossAlertTone === 'jump'
+                              ? 'bg-amber-950/95 border-amber-400/70 text-amber-100 shadow-amber-950/60'
+                              : hud.bossAlertTone === 'frost'
+                                ? 'bg-sky-950/95 border-sky-300/70 text-sky-100 shadow-sky-950/60'
+                                : hud.bossAlertTone === 'fire'
+                                  ? 'bg-orange-950/95 border-orange-400/70 text-orange-100 shadow-orange-950/60'
+                                  : hud.bossAlertTone === 'azure'
+                                    ? 'bg-teal-950/95 border-teal-300/75 text-teal-100 shadow-teal-950/60'
+                                    : hud.bossAlertTone === 'spore' ||
+                                        hud.bossAlertTone === 'sakura' ||
+                                        hud.bossAlertTone === 'hydra'
+                                      ? 'bg-purple-950/95 border-purple-400/70 text-purple-100 shadow-purple-950/60'
+                                      : hud.bossAlertTone === 'electric'
+                                        ? 'bg-yellow-950/95 border-yellow-300/80 text-yellow-100 shadow-yellow-950/60'
+                                        : 'bg-slate-900/95 border-white/30 text-white'
                         }`}
                       >
                         {hud.bossAlertTone === 'azure' && (
@@ -454,8 +474,15 @@ export const GameHud: React.FC<GameHudProps> = ({
                         {hud.bossAlertTone === 'frost' && (
                           <Snowflake className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                         )}
-                        {hud.bossAlertTone === 'fire' && (
-                          <Flame className="w-3.5 h-3.5 text-orange-300 shrink-0" />
+                        {(hud.bossAlertTone === 'fire' ||
+                          hud.bossAlertTone === 'enrage') && (
+                          <Flame
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              hud.bossAlertTone === 'enrage'
+                                ? 'text-rose-300'
+                                : 'text-orange-300'
+                            }`}
+                          />
                         )}
                         {hud.bossAlertTone === 'electric' && (
                           <Zap className="w-3.5 h-3.5 text-yellow-300 shrink-0" />
@@ -597,7 +624,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => onActivatePowerup(slotIndex)}
                     title={`${locP.name} [${slotHotkey}]`}
-                    className={`relative min-h-[34px] sm:min-h-[44px] w-full flex items-center justify-between gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap shrink-0 border ${
+                    aria-label={`${locP.name} [${slotHotkey}]`}
+                    className={`relative min-h-[34px] sm:min-h-[42px] flex items-center justify-between gap-2 sm:gap-2.5 rounded-lg sm:rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap shrink-0 border ${
                       isActive
                         ? 'cta-sheen bg-slate-800 border-amber-300 text-white shadow-[0_0_16px_rgba(251,191,36,0.45)]'
                         : !isDisabled
@@ -605,32 +633,27 @@ export const GameHud: React.FC<GameHudProps> = ({
                           : 'bg-slate-950/60 border-white/10 text-slate-500 cursor-not-allowed'
                     }`}
                   >
-                    <span className="flex items-center gap-1 sm:gap-1.5">
-                      <Icon
-                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
-                        style={{
-                          color: !isDisabled || isActive ? p.accentHex : undefined,
-                        }}
-                      />
-                      <span>{locP.shortLabel}</span>
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      {isActive ? (
-                        <span className="font-num text-[10px] sm:text-[11px] text-amber-300">
-                          {Math.ceil(activeSec)}s
-                        </span>
-                      ) : disabledInMinigame ? (
-                        <span className="font-num text-[10px] text-slate-500">
-                          —
-                        </span>
-                      ) : (
-                        <span className="font-num text-[10px] sm:text-[11px] text-slate-200">
-                          ×{count}
-                        </span>
-                      )}
-                      <span className="hidden sm:inline rounded bg-slate-950/90 border border-white/15 px-1 py-0.5 text-[9px] text-slate-300 font-num leading-none">
-                        {slotHotkey}
+                    <Icon
+                      className="w-4 h-4 sm:w-[18px] sm:h-[18px] shrink-0"
+                      style={{
+                        color: !isDisabled || isActive ? p.accentHex : undefined,
+                      }}
+                    />
+                    {isActive ? (
+                      <span className="font-num text-[11px] sm:text-xs text-amber-300">
+                        {Math.ceil(activeSec)}s
                       </span>
+                    ) : disabledInMinigame ? (
+                      <span className="font-num text-[11px] text-slate-500">
+                        —
+                      </span>
+                    ) : (
+                      <span className="font-num text-[11px] sm:text-xs text-slate-200">
+                        ×{count}
+                      </span>
+                    )}
+                    <span className="inline-flex items-center justify-center rounded bg-slate-950/90 border border-white/15 px-1.5 py-0.5 text-[9px] sm:text-[10px] text-slate-300 font-num leading-none">
+                      {slotHotkey}
                     </span>
                   </button>
                 );

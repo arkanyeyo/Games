@@ -492,7 +492,7 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
 
           <div className="mt-2 flex flex-col sm:flex-row items-center justify-between gap-2">
             <div
-              className="flex items-center gap-1 w-full sm:flex-1"
+              className="flex items-center gap-0.5 sm:gap-1 w-full sm:flex-1"
               aria-hidden="true"
             >
               {ISLANDS.map((isl, idx) => {

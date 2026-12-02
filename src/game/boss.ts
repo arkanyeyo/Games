@@ -81,6 +81,12 @@ export interface TitanBossRig {
   tidalBeaconLensGroup: THREE.Group;
   tidalHelmWheel: THREE.Group;
   twilightRunesGroup: THREE.Group;
+  ferrisSpinners: THREE.Object3D[];
+  orreryRings: THREE.Object3D[];
+  propellerRotors: THREE.Object3D[];
+  reelWheels: THREE.Object3D[];
+  enrageAuraGroup: THREE.Group;
+  enrageAuraMat: THREE.MeshBasicMaterial;
 }
 
 export interface IslandGateRig {
@@ -2055,6 +2061,383 @@ export function createTitanBossRig(
     }
   }
 
+  // Animated part arrays for Islands 16-30
+  const ferrisSpinners: THREE.Object3D[] = [];
+  const orreryRings: THREE.Object3D[] = [];
+  const propellerRotors: THREE.Object3D[] = [];
+  const reelWheels: THREE.Object3D[] = [];
+
+  // --- 16. SHIPWRECK: Dread Captain Hull (Tattered Mast Spine, Ship Prow Crest & Swinging Anchor) ---
+  {
+    const g = makeIslandFormGroup('shipwreck');
+    const mastPole = new THREE.Mesh(pillarColGeo, woodMat);
+    mastPole.position.set(0, 3.6, -0.75);
+    mastPole.scale.set(0.65, 2.2, 0.65);
+    g.add(mastPole);
+    const yardArm = new THREE.Mesh(bladeGeo, woodMat);
+    yardArm.position.set(0, 4.45, -0.75);
+    yardArm.rotation.z = Math.PI / 2;
+    yardArm.scale.set(1.2, 1.35, 1.8);
+    g.add(yardArm);
+    const sailWing = createWingMesh(2.6, 1.25, pearlWhiteMat, disposables);
+    sailWing.position.set(-1.3, 3.55, -0.82);
+    g.add(sailWing);
+    const prowHorn = new THREE.Mesh(spikeGeo, woodMat);
+    prowHorn.position.set(0, 4.65, 0.65);
+    prowHorn.rotation.x = 0.85;
+    prowHorn.scale.set(0.95, 1.15, 0.95);
+    g.add(prowHorn);
+    const wheelRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.09, 6, 16), goldTrimMat);
+    disposables.geometries.push(wheelRing.geometry);
+    wheelRing.position.set(0, 2.3, -0.68);
+    g.add(wheelRing);
+  }
+
+  // --- 17. CHECKMATE: Grandmaster Rook (Castle Battlement Shoulders & Royal King Crown) ---
+  {
+    const g = makeIslandFormGroup('checkmate');
+    for (const side of [-1, 1] as const) {
+      const rookTower = new THREE.Mesh(pillarColGeo, pearlWhiteMat);
+      rookTower.position.set(side * 1.95, 3.25, 0.12);
+      rookTower.scale.set(1.25, 0.95, 1.25);
+      g.add(rookTower);
+      for (let m = -1; m <= 1; m += 2) {
+        const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.28), obsidianMat);
+        disposables.geometries.push(merlon.geometry);
+        merlon.position.set(side * 1.95 + m * 0.24, 4.18, 0.12);
+        g.add(merlon);
+      }
+    }
+    const crownBand = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.12, 8, 18), goldTrimMat);
+    disposables.geometries.push(crownBand.geometry);
+    crownBand.rotation.x = Math.PI / 2;
+    crownBand.position.set(0, 4.68, 0.18);
+    g.add(crownBand);
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.85, 0.18), goldTrimMat);
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.18, 0.18), goldTrimMat);
+    disposables.geometries.push(crossV.geometry, crossH.geometry);
+    crossV.position.set(0, 5.15, 0.18);
+    crossH.position.set(0, 5.25, 0.18);
+    g.add(crossV, crossH);
+  }
+
+  // --- 18. WONDERPARK: Carny Colossus (Spinning Neon Ferris Wheel Halo & Striped Canopy Pauldrons) ---
+  {
+    const g = makeIslandFormGroup('wonderpark');
+    const wheelGroup = new THREE.Group();
+    wheelGroup.position.set(0, 2.95, -0.88);
+    const rimGeo = new THREE.TorusGeometry(2.25, 0.1, 8, 24);
+    disposables.geometries.push(rimGeo);
+    wheelGroup.add(new THREE.Mesh(rimGeo, goldTrimMat));
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const spoke = new THREE.Mesh(branchGeo, pearlWhiteMat);
+      spoke.scale.set(0.55, 1.95, 0.55);
+      spoke.position.set(Math.cos(a) * 1.12, Math.sin(a) * 1.12, 0);
+      spoke.rotation.z = a - Math.PI / 2;
+      wheelGroup.add(spoke);
+      const pod = new THREE.Mesh(smallSphereGeo, k % 2 === 0 ? eyeMat : coreMat);
+      pod.scale.setScalar(1.25);
+      pod.position.set(Math.cos(a) * 2.25, Math.sin(a) * 2.25, 0);
+      wheelGroup.add(pod);
+    }
+    g.add(wheelGroup);
+    ferrisSpinners.push(wheelGroup);
+    const jesterHatL = new THREE.Mesh(spikeGeo, armorMat);
+    jesterHatL.position.set(-0.55, 4.9, 0.2);
+    jesterHatL.rotation.z = 0.48;
+    const jesterHatR = new THREE.Mesh(spikeGeo, eyeMat);
+    jesterHatR.position.set(0.55, 4.9, 0.2);
+    jesterHatR.rotation.z = -0.48;
+    g.add(jesterHatL, jesterHatR);
+  }
+
+  // --- 19. FOSSIL: Rex Ossuary (Prehistoric Horned Skull Crest, Ribcage Chest & Fossil Tail) ---
+  {
+    const g = makeIslandFormGroup('fossil');
+    for (let r = 0; r < 4; r++) {
+      const ribL = new THREE.Mesh(branchGeo, pearlWhiteMat);
+      ribL.position.set(-0.85, 1.35 + r * 0.42, 0.72);
+      ribL.rotation.z = 0.95;
+      ribL.rotation.y = 0.35;
+      const ribR = new THREE.Mesh(branchGeo, pearlWhiteMat);
+      ribR.position.set(0.85, 1.35 + r * 0.42, 0.72);
+      ribR.rotation.z = -0.95;
+      ribR.rotation.y = -0.35;
+      g.add(ribL, ribR);
+    }
+    const dinoSnout = new THREE.Mesh(dragonSnoutGeo, pearlWhiteMat);
+    dinoSnout.position.set(0, 3.85, 1.02);
+    dinoSnout.rotation.x = Math.PI / 2;
+    dinoSnout.scale.set(1.25, 1.25, 1.1);
+    g.add(dinoSnout);
+    for (const side of [-1, 1] as const) {
+      const browHorn = new THREE.Mesh(spikeGeo, serpentFangMat);
+      browHorn.position.set(side * 0.56, 4.65, 0.55);
+      browHorn.rotation.x = 0.55;
+      browHorn.rotation.z = side * -0.25;
+      g.add(browHorn);
+    }
+  }
+
+  // --- 20. REELWORLD: Director Reel (Spinning Twin Cinema Film Reels & Spotlight Cyclops Lens) ---
+  {
+    const g = makeIslandFormGroup('reelworld');
+    for (const side of [-1, 1] as const) {
+      const reel = createGearMesh(0.92, 6, 0.2, goldTrimMat, disposables);
+      reel.position.set(side * 1.22, 4.92, -0.15);
+      g.add(reel);
+      reelWheels.push(reel);
+    }
+    const lensBarrel = new THREE.Mesh(pillarColGeo, obsidianMat);
+    lensBarrel.rotation.x = Math.PI / 2;
+    lensBarrel.position.set(0, 3.9, 0.92);
+    lensBarrel.scale.set(1.15, 0.48, 1.15);
+    g.add(lensBarrel);
+    const lensGlass = new THREE.Mesh(smallSphereGeo, eyeMat);
+    lensGlass.position.set(0, 3.9, 1.22);
+    lensGlass.scale.set(1.35, 1.35, 0.65);
+    g.add(lensGlass);
+    const spotlight = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.8, 12, 1, true), beaconMat);
+    disposables.geometries.push(spotlight.geometry);
+    spotlight.position.set(0, 3.9, 2.55);
+    spotlight.rotation.x = -Math.PI / 2;
+    g.add(spotlight);
+  }
+
+  // --- 21. MELODY: Maestro Forte (Golden Pipe Organ Crown & Curved Harp Wings) ---
+  {
+    const g = makeIslandFormGroup('melody');
+    for (let p = -2; p <= 2; p++) {
+      const h = 1.6 - Math.abs(p) * 0.25;
+      const pipe = new THREE.Mesh(pillarColGeo, goldTrimMat);
+      pipe.position.set(p * 0.38, 4.8 + h * 0.35, -0.35);
+      pipe.scale.set(0.42, h, 0.42);
+      g.add(pipe);
+    }
+    for (const side of [-1, 1] as const) {
+      const harpWing = createWingMesh(2.5, 1.15, goldTrimMat, disposables);
+      harpWing.position.set(side * 1.15, 2.8, -0.68);
+      if (side === -1) harpWing.scale.x = -1;
+      g.add(harpWing);
+    }
+  }
+
+  // --- 22. CROWN: Emperor Aurelius (High Royal Crown, Velvet Mantle & Ceremonial Halberds) ---
+  {
+    const g = makeIslandFormGroup('crown');
+    for (let c = -2; c <= 2; c++) {
+      const peak = new THREE.Mesh(spikeGeo, c === 0 ? coreMat : goldTrimMat);
+      peak.position.set(c * 0.32, 4.78 + (2 - Math.abs(c)) * 0.14, 0.22);
+      peak.scale.set(0.5, 0.72 + (2 - Math.abs(c)) * 0.15, 0.5);
+      g.add(peak);
+    }
+    for (const side of [-1, 1] as const) {
+      const halberd = new THREE.Mesh(bladeGeo, goldTrimMat);
+      halberd.position.set(side * 2.25, 2.85, 0.45);
+      halberd.scale.set(1.1, 1.3, 1.1);
+      g.add(halberd);
+    }
+  }
+
+  // --- 23. BUILDERS: Foreman Crane (Yellow Steel Girder Boom & Wrecking Ball Fist) ---
+  {
+    const g = makeIslandFormGroup('builders');
+    const boom = new THREE.Mesh(new THREE.BoxGeometry(0.48, 3.8, 0.48), goldTrimMat);
+    disposables.geometries.push(boom.geometry);
+    boom.position.set(-1.35, 3.9, -0.55);
+    boom.rotation.z = -0.52;
+    g.add(boom);
+    const hardhat = new THREE.Mesh(new THREE.SphereGeometry(0.86, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), goldTrimMat);
+    disposables.geometries.push(hardhat.geometry);
+    hardhat.position.set(0, 4.28, 0.18);
+    g.add(hardhat);
+    const wreckBall = new THREE.Mesh(boulderGeo, obsidianMat);
+    wreckBall.position.set(2.12, 1.15, 0.45);
+    wreckBall.scale.setScalar(1.32);
+    g.add(wreckBall);
+  }
+
+  // --- 24. STARWATCH: Astral Orrery (3 Gyroscopic Brass Star Rings & Telescope Visor) ---
+  {
+    const g = makeIslandFormGroup('starwatch');
+    for (let r = 0; r < 3; r++) {
+      const ring = new THREE.Group();
+      ring.position.set(0, 2.75, -0.65);
+      const torus = new THREE.Mesh(
+        new THREE.TorusGeometry(2.1 + r * 0.38, 0.075, 8, 30),
+        r === 1 ? coreMat : goldTrimMat,
+      );
+      disposables.geometries.push(torus.geometry);
+      ring.add(torus);
+      ring.rotation.set(r * 0.65, r * 0.42, 0);
+      g.add(ring);
+      orreryRings.push(ring);
+    }
+    const visorTube = new THREE.Mesh(pillarColGeo, brassMat);
+    visorTube.rotation.x = Math.PI / 2;
+    visorTube.position.set(0.32, 3.92, 0.85);
+    visorTube.scale.set(0.85, 0.62, 0.85);
+    g.add(visorTube);
+  }
+
+  // --- 25. PAPERFOLD: Origami Shogun (Faceted Paper Crane Wings & Folded Samurai Kabuto) ---
+  {
+    const g = makeIslandFormGroup('paperfold');
+    for (const side of [-1, 1] as const) {
+      const paperWing = createWingMesh(2.8, 1.3, pearlWhiteMat, disposables);
+      paperWing.position.set(side * 1.0, 2.95, -0.75);
+      paperWing.rotation.z = side * 0.3;
+      if (side === -1) paperWing.scale.x = -1;
+      g.add(paperWing);
+    }
+    const foldHornL = new THREE.Mesh(spikeGeo, armorMat);
+    foldHornL.position.set(-0.68, 4.85, 0.25);
+    foldHornL.rotation.z = 0.58;
+    const foldHornR = new THREE.Mesh(spikeGeo, armorMat);
+    foldHornR.position.set(0.68, 4.85, 0.25);
+    foldHornR.rotation.z = -0.58;
+    g.add(foldHornL, foldHornR);
+  }
+
+  // --- 26. SKYPORT: Jetstream Admiral (Spinning Shoulder Turbine Propellers & Swept Delta Wings) ---
+  {
+    const g = makeIslandFormGroup('skyport');
+    for (const side of [-1, 1] as const) {
+      const jetWing = createWingMesh(3.0, 1.05, pearlWhiteMat, disposables);
+      jetWing.position.set(side * 1.15, 2.65, -0.75);
+      jetWing.rotation.z = side * -0.15;
+      if (side === -1) jetWing.scale.x = -1;
+      g.add(jetWing);
+
+      const propGroup = new THREE.Group();
+      propGroup.position.set(side * 1.95, 3.35, 0.55);
+      const bladeA = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.55, 0.06), goldTrimMat);
+      const bladeB = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.18, 0.06), goldTrimMat);
+      disposables.geometries.push(bladeA.geometry, bladeB.geometry);
+      propGroup.add(bladeA, bladeB);
+      g.add(propGroup);
+      propellerRotors.push(propGroup);
+    }
+  }
+
+  // --- 27. CIRCUS: Ringmaster Tophat (Tall Striped Tophat Crown & Twin Shoulder Cannons) ---
+  {
+    const g = makeIslandFormGroup('circus');
+    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.14, 16), obsidianMat);
+    const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.68, 1.35, 16), armorMat);
+    const hatRibbon = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.74, 0.22, 16), goldTrimMat);
+    disposables.geometries.push(hatBrim.geometry, hatCrown.geometry, hatRibbon.geometry);
+    hatBrim.position.set(0, 4.48, 0.18);
+    hatCrown.position.set(0, 5.18, 0.18);
+    hatRibbon.position.set(0, 4.68, 0.18);
+    g.add(hatBrim, hatCrown, hatRibbon);
+
+    for (const side of [-1, 1] as const) {
+      const cannon = new THREE.Mesh(pillarColGeo, obsidianMat);
+      cannon.position.set(side * 1.85, 3.25, 0.35);
+      cannon.rotation.x = Math.PI / 2;
+      cannon.scale.set(1.15, 0.9, 1.15);
+      g.add(cannon);
+    }
+  }
+
+  // --- 28. MALL: Neon Bargain-Bot (Holographic Neon Halo & Atrium Prism Wings) ---
+  {
+    const g = makeIslandFormGroup('mall');
+    const neonFrame = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.09, 6, 4), coreMat);
+    disposables.geometries.push(neonFrame.geometry);
+    neonFrame.position.set(0, 2.75, -0.78);
+    neonFrame.rotation.z = Math.PI / 4;
+    g.add(neonFrame);
+    for (const side of [-1, 1] as const) {
+      const signFin = new THREE.Mesh(bladeGeo, side === -1 ? eyeMat : coreMat);
+      signFin.position.set(side * 1.85, 3.45, -0.25);
+      signFin.rotation.z = side * -0.4;
+      g.add(signFin);
+    }
+  }
+
+  // --- 29. ARMADA: Sky Dreadnought (Airship Shoulder Hulls, Propellers & Admiral Bridge Crown) ---
+  {
+    const g = makeIslandFormGroup('armada');
+    for (const side of [-1, 1] as const) {
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 2.4, 10), pearlWhiteMat);
+      disposables.geometries.push(pod.geometry);
+      pod.rotation.x = Math.PI / 2;
+      pod.position.set(side * 1.95, 3.45, -0.15);
+      g.add(pod);
+
+      const propGroup = new THREE.Group();
+      propGroup.position.set(side * 1.95, 3.45, 1.15);
+      const bladeA = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.35, 0.06), brassMat);
+      const bladeB = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.16, 0.06), brassMat);
+      disposables.geometries.push(bladeA.geometry, bladeB.geometry);
+      propGroup.add(bladeA, bladeB);
+      g.add(propGroup);
+      propellerRotors.push(propGroup);
+    }
+    const bridgeCrest = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.55, 0.65), brassMat);
+    disposables.geometries.push(bridgeCrest.geometry);
+    bridgeCrest.position.set(0, 4.72, 0.18);
+    g.add(bridgeCrest);
+  }
+
+  // --- 30. MUSEUM: Curator Eternal (Grand Pantheon Colonnade Crown, Relic Wings & Astral Wheel) ---
+  {
+    const g = makeIslandFormGroup('museum');
+    for (let i = -2; i <= 2; i++) {
+      const pillarCrown = new THREE.Mesh(pillarColGeo, i === 0 ? coreMat : goldTrimMat);
+      pillarCrown.position.set(i * 0.4, 4.82 + (2 - Math.abs(i)) * 0.15, 0.22);
+      pillarCrown.scale.set(0.36, 0.7 + (2 - Math.abs(i)) * 0.18, 0.36);
+      g.add(pillarCrown);
+    }
+    for (const side of [-1, 1] as const) {
+      const grandWing = createWingMesh(3.2, 1.35, goldTrimMat, disposables);
+      grandWing.position.set(side * 1.05, 3.05, -0.72);
+      grandWing.rotation.z = side * 0.28;
+      if (side === -1) grandWing.scale.x = -1;
+      g.add(grandWing);
+    }
+    const relicWheel = new THREE.Group();
+    relicWheel.position.set(0, 2.8, -0.92);
+    const rRing = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.09, 8, 36), coreMat);
+    disposables.geometries.push(rRing.geometry);
+    relicWheel.add(rRing);
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2;
+      const artifact = new THREE.Mesh(cannonCoreGeo, k % 2 === 0 ? eyeMat : goldTrimMat);
+      artifact.position.set(Math.cos(a) * 2.6, Math.sin(a) * 2.6, 0);
+      artifact.scale.setScalar(0.45);
+      relicWheel.add(artifact);
+    }
+    g.add(relicWheel);
+    orreryRings.push(relicWheel);
+  }
+
+  // Phase 2 Enraged Overdrive Floor Aura Ring
+  const enrageAuraGroup = new THREE.Group();
+  enrageAuraGroup.position.set(0, 0.18, 0.25);
+  enrageAuraGroup.visible = false;
+  const enrageAuraMat = new THREE.MeshBasicMaterial({
+    color: 0xf43f5e,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  disposables.materials.push(enrageAuraMat);
+  const enrageOuterGeo = new THREE.RingGeometry(2.65, 3.15, 32);
+  const enrageInnerGeo = new THREE.RingGeometry(1.95, 2.2, 6);
+  disposables.geometries.push(enrageOuterGeo, enrageInnerGeo);
+  const enrageOuterMesh = new THREE.Mesh(enrageOuterGeo, enrageAuraMat);
+  enrageOuterMesh.rotation.x = -Math.PI / 2;
+  const enrageInnerMesh = new THREE.Mesh(enrageInnerGeo, enrageAuraMat);
+  enrageInnerMesh.rotation.x = -Math.PI / 2;
+  enrageInnerMesh.position.y = 0.04;
+  enrageAuraGroup.add(enrageOuterMesh, enrageInnerMesh);
+  root.add(enrageAuraGroup);
+
   // 6. Progressive Titan Crack Stages (visible after every weak-point hit!)
   const crackStages: THREE.Group[] = [];
 
@@ -2303,6 +2686,12 @@ export function createTitanBossRig(
     tidalBeaconLensGroup,
     tidalHelmWheel,
     twilightRunesGroup,
+    ferrisSpinners,
+    orreryRings,
+    propellerRotors,
+    reelWheels,
+    enrageAuraGroup,
+    enrageAuraMat,
   };
 }
 
@@ -2330,6 +2719,21 @@ const BOSS_PROPORTIONS: Record<IslandId, BossProportionProfile> = {
   tidal: { torso: [1.1, 1.04, 1.08], chest: [1.08, 1.04, 1.04], head: [0.95, 0.92, 0.95], arms: [1.1, 1.06, 1.1], showDefaultHorns: false },
   clockwork: { torso: [1.04, 1.0, 1.06], chest: [1.06, 1.04, 1.08], head: [0.98, 0.96, 1.0], arms: [1.02, 1.0, 1.02], showDefaultHorns: false },
   twilight: { torso: [1.08, 1.12, 1.06], chest: [1.08, 1.08, 1.06], head: [1.02, 1.04, 1.02], arms: [1.1, 1.08, 1.1], showDefaultHorns: false },
+  shipwreck: { torso: [1.1, 1.02, 1.12], chest: [1.08, 1.04, 1.08], head: [1.0, 1.0, 1.0], arms: [1.1, 1.05, 1.1], showDefaultHorns: false },
+  checkmate: { torso: [1.02, 1.12, 1.02], chest: [1.04, 1.08, 1.04], head: [0.96, 1.04, 0.96], arms: [1.0, 1.06, 1.0], showDefaultHorns: false },
+  wonderpark: { torso: [1.04, 1.06, 1.04], chest: [1.06, 1.02, 1.04], head: [1.02, 1.02, 1.02], arms: [1.02, 1.02, 1.02], showDefaultHorns: false },
+  fossil: { torso: [1.08, 1.04, 1.08], chest: [1.04, 1.02, 1.06], head: [1.04, 1.0, 1.08], arms: [1.08, 1.06, 1.08], showDefaultHorns: false },
+  reelworld: { torso: [1.0, 1.04, 1.04], chest: [1.04, 1.02, 1.06], head: [1.02, 0.96, 1.06], arms: [1.0, 1.0, 1.0], showDefaultHorns: false },
+  melody: { torso: [0.94, 1.1, 0.96], chest: [0.98, 1.04, 0.98], head: [0.96, 1.02, 0.96], arms: [0.96, 1.04, 0.96], showDefaultHorns: false },
+  crown: { torso: [1.06, 1.08, 1.02], chest: [1.08, 1.06, 1.04], head: [1.0, 1.02, 1.0], arms: [1.06, 1.04, 1.06], showDefaultHorns: false },
+  builders: { torso: [1.14, 1.04, 1.1], chest: [1.14, 1.06, 1.08], head: [1.02, 1.0, 1.02], arms: [1.18, 1.12, 1.18], showDefaultHorns: false },
+  starwatch: { torso: [0.98, 1.1, 1.0], chest: [1.0, 1.04, 1.0], head: [1.02, 1.04, 1.02], arms: [0.98, 1.04, 0.98], showDefaultHorns: false },
+  paperfold: { torso: [0.88, 1.08, 0.88], chest: [0.92, 1.0, 0.92], head: [0.94, 0.98, 0.94], arms: [0.9, 1.02, 0.9], showDefaultHorns: false },
+  skyport: { torso: [1.04, 1.04, 1.06], chest: [1.06, 1.02, 1.06], head: [0.98, 0.98, 1.0], arms: [1.04, 1.02, 1.04], showDefaultHorns: false },
+  circus: { torso: [1.1, 1.06, 1.08], chest: [1.12, 1.04, 1.08], head: [1.02, 1.0, 1.02], arms: [1.08, 1.04, 1.08], showDefaultHorns: false },
+  mall: { torso: [1.04, 1.04, 1.04], chest: [1.08, 1.04, 1.06], head: [1.0, 0.98, 1.0], arms: [1.04, 1.04, 1.04], showDefaultHorns: false },
+  armada: { torso: [1.12, 1.08, 1.1], chest: [1.12, 1.06, 1.08], head: [1.02, 1.02, 1.04], arms: [1.14, 1.08, 1.14], showDefaultHorns: false },
+  museum: { torso: [1.1, 1.14, 1.08], chest: [1.12, 1.1, 1.08], head: [1.04, 1.06, 1.04], arms: [1.12, 1.1, 1.12], showDefaultHorns: false },
 };
 
 export function applyTitanBossTheme(
@@ -2345,6 +2749,7 @@ export function applyTitanBossTheme(
   const isLeviathan = island.id === 'azure';
   const isDesertSerpent = island.id === 'sunstone';
   const isTwilight = island.id === 'twilight';
+  const isGrandMuseum = island.id === 'museum';
   const hideGolemBase = isLeviathan || isDesertSerpent;
 
   // Hide boxy stone golem base meshes on Azure Leviathan & Sunstone Desert Serpent
@@ -2362,9 +2767,10 @@ export function applyTitanBossTheme(
   rig.serpentHeadGroup.visible = isDesertSerpent;
 
   rig.leviathanFinsGroup.visible = isTwilight;
-  rig.serpentTailGroup.visible = isDesertSerpent || isTwilight;
-  rig.hydraSideHeadsGroup.visible = island.id === 'prism' || isTwilight;
-  rig.mouthGlowMesh.visible = island.id === 'volcanic' || isTwilight;
+  rig.serpentTailGroup.visible = isDesertSerpent || isTwilight || island.id === 'fossil';
+  rig.hydraSideHeadsGroup.visible = island.id === 'prism' || isTwilight || isGrandMuseum;
+  rig.mouthGlowMesh.visible = island.id === 'volcanic' || isTwilight || island.id === 'circus';
+  rig.enrageAuraGroup.visible = false;
 
   for (const id of Object.keys(rig.islandFormGroups) as IslandId[]) {
     rig.islandFormGroups[id].visible = id === island.id;
@@ -2449,6 +2855,35 @@ export function animateTitanBossSpecialParts(
   // Twilight arcane ring spins
   if (rig.islandFormGroups.twilight.visible) {
     rig.twilightRunesGroup.rotation.z += dt * 0.92;
+  }
+
+  // Wonderpark Ferris Wheel
+  if (rig.islandFormGroups.wonderpark.visible) {
+    for (const fw of rig.ferrisSpinners) {
+      fw.rotation.z += dt * 0.85;
+    }
+  }
+
+  // Reelworld Twin Cinema Reels
+  if (rig.islandFormGroups.reelworld.visible) {
+    rig.reelWheels.forEach((rw, idx) => {
+      rw.rotation.z += dt * (idx % 2 === 0 ? 1.8 : -1.8);
+    });
+  }
+
+  // Starwatch & Grand Museum Orrery / Relic Rings
+  if (rig.islandFormGroups.starwatch.visible || rig.islandFormGroups.museum.visible) {
+    rig.orreryRings.forEach((orRing, idx) => {
+      orRing.rotation.z += dt * (0.75 + idx * 0.35);
+      orRing.rotation.y += dt * (0.45 - idx * 0.15);
+    });
+  }
+
+  // Skyport & Cloud Armada Propellers
+  if (rig.islandFormGroups.skyport.visible || rig.islandFormGroups.armada.visible) {
+    rig.propellerRotors.forEach((pr, idx) => {
+      pr.rotation.z += dt * (11.0 * (idx % 2 === 0 ? 1 : -1));
+    });
   }
 }
 
